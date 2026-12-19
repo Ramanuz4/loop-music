@@ -445,7 +445,10 @@ function ConsoleLayout({ user, role, onLogout, onSwitchRole, uploadsCount, pathn
   const nav = isArtist ? artistNav : adminNav;
   const activeHref = nav.find((item) => item.href === pathname)?.href ?? '';
   const activeLabel = nav.find((item) => item.href === activeHref)?.label ?? pathname.split('/').pop()?.replace(/-/g, ' ') ?? '';
-  useEffect(() => { setDrawerOpen(false); }, [pathname]);
+  useEffect(() => {
+    setDrawerOpen(false);
+    if (pathname === '/creator/chatbot') setChatOpen(false);
+  }, [pathname]);
   function moveSpotlight(event: React.PointerEvent<HTMLDivElement>) {
     const spotlight = spotlightRef.current;
     if (!spotlight) return;
@@ -473,8 +476,8 @@ function ConsoleLayout({ user, role, onLogout, onSwitchRole, uploadsCount, pathn
       <header className="console-topbar"><button className="drawer-toggle" aria-label="Open menu" onClick={() => setDrawerOpen(true)}><Menu size={20} /></button><span>{isArtist ? 'ARTIST PORTAL' : 'TEAM CONSOLE'} <i>/</i> {activeLabel.toUpperCase()}</span><div className="topbar-actions"><BookCallLink /><span className="topbar-status"><i /> ALL SYSTEMS SOUND</span><button className="topbar-avatar" aria-label={`Signed in as ${user.name}`}>{user.name.slice(0, 1).toUpperCase()}</button></div></header>
       <div className="console-content">{children}</div>
     </div>
-    {chatOpen && <ChatWidget onClose={() => setChatOpen(false)} />}
-    <button className="chat-launcher" onClick={() => setChatOpen((open) => !open)} aria-label={chatOpen ? 'Close chatbot' : 'Open chatbot'}>{chatOpen ? <X size={20} /> : <Bot size={20} />}<span>{chatOpen ? 'Close' : 'Chat with Loop'}</span></button>
+    {chatOpen && pathname !== '/creator/chatbot' && <ChatWidget onClose={() => setChatOpen(false)} />}
+    {pathname !== '/creator/chatbot' && <button className="chat-launcher" onClick={() => setChatOpen((open) => !open)} aria-label={chatOpen ? 'Close chatbot' : 'Open chatbot'}>{chatOpen ? <X size={20} /> : <Bot size={20} />}<span>{chatOpen ? 'Close' : 'Chat with Loop'}</span></button>}
   </div>;
 }
 
@@ -499,7 +502,7 @@ function getBotAnswer(question: string): BotMessage {
   return { text: 'I can help with plans, payouts, uploads, and distribution. What would you like to know?' };
 }
 
-function ChatWidget({ onClose }: { onClose: () => void }) {
+function ChatWidget({ onClose, embedded = false }: { onClose?: () => void; embedded?: boolean }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<BotMessage[]>([{ text: 'Hi! Ask me about plans, payouts, uploads, or distribution.' }]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -511,8 +514,8 @@ function ChatWidget({ onClose }: { onClose: () => void }) {
     setMessages((current) => [...current, { text: `You asked: ${prompt}` }, getBotAnswer(prompt)]);
     setQuestion('');
   }
-  return <section className="chat-widget" aria-label="Loop chatbot">
-    <header><span className="chat-avatar"><Bot size={17} /></span><span><b>Loop assistant</b><small>Plans, payouts & more</small></span><button onClick={onClose} aria-label="Close chat"><X size={17} /></button></header>
+  return <section className={`chat-widget${embedded ? ' chat-widget-embedded' : ''}`} aria-label="Loop chatbot">
+    <header><span className="chat-avatar"><Bot size={17} /></span><span><b>Loop assistant</b><small>Plans, payouts & more</small></span>{!embedded && <button onClick={onClose} aria-label="Close chat"><X size={17} /></button>}</header>
     <div className="chat-messages" ref={listRef}>{messages.map((message, index) => <div key={`${index}-${message.text}`} className={message.text.startsWith('You asked:') ? 'chat-message chat-user' : 'chat-message'}>{message.text}{message.href && <Link href={message.href} className="chat-link">{message.linkText} <ArrowRight size={13} /></Link>}</div>)}</div>
     <form className="chat-input" onSubmit={send}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask a question..." aria-label="Ask the Loop assistant" /><button aria-label="Send message" type="submit"><Send size={16} /></button></form>
   </section>;
@@ -529,7 +532,7 @@ function ArtistInfoPage({ page, user }: { page: 'royalties' | 'payments' | 'supp
   if (page === 'payments') return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">FEES & PAYOUTS</span><h1>Payments</h1><p>Clear terms for every song and every payout.</p></div></div><div className="payment-highlight"><span className="payment-icon"><CreditCard size={22} /></span><span><small>UPLOAD FEE · CHARGED AT UPLOAD</small><strong>₹250 <em>/ song</em></strong></span></div><div className="portal-card policy-list"><p><Check size={16} /> The fee is charged per song when you upload it.</p><p><Check size={16} /> Loop does not deduct a commission from royalties.</p><p><Check size={16} /> On Free, the 70/30 split applies to royalties only.</p><Link href="/creator/pricing" className="portal-inline-link">Compare plans <ArrowRight size={14} /></Link></div></main>;
   if (page === 'profile') return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">YOUR ACCOUNT</span><h1>Profile</h1><p>Manage your artist account details.</p></div></div><div className="portal-card profile-card"><span className="profile-large-avatar">{user?.name.slice(0, 1).toUpperCase() ?? 'A'}</span><div><span className="portal-eyebrow">ARTIST</span><h2>{user?.name ?? 'Your profile'}</h2><p>{user?.email}</p></div></div></main>;
   if (page === 'support') return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">WE'RE HERE TO HELP</span><h1>Support</h1><p>Need a hand with a release, payout, or distribution?</p></div></div><div className="portal-card support-card"><LifeBuoy size={25} /><div><h2>Talk to the Loop assistant</h2><p>Get quick answers about plans, payouts, uploads, and distribution.</p></div><Link href="/creator/chatbot" className="button button-dark">Open Chatbot <ArrowRight size={15} /></Link><BookCallLink /></div></main>;
-  return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">LOOP ASSISTANT</span><h1>Chatbot</h1><p>Ask a question about your plan, royalties, uploads, or where your music is distributed.</p></div></div><div className="portal-card portal-empty"><Bot size={30} /><h2>How can I help?</h2><p>Open the floating chat at the bottom-right to ask Loop assistant a question.</p></div></main>;
+  return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">LOOP ASSISTANT</span><h1>Chatbot</h1><p>Ask a question about your plan, royalties, uploads, or where your music is distributed.</p></div></div><ChatWidget embedded /></main>;
 }
 
 function InfoCard({ title, value, detail, icon }: { title: string; value: string; detail: string; icon: React.ReactNode }) {
@@ -586,6 +589,7 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Ambient');
   const [bpm, setBpm] = useState('90');
+  const [scale, setScale] = useState('');
   const [notice, setNotice] = useState('');
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState('');
@@ -606,7 +610,7 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const id = Date.now();
-    const track: Track = { id, title: title.trim(), creator: user.name, category, bpm: Number(bpm) || 90, key: 'C maj', price: '$10', color: ['sage', 'peach', 'blue', 'lavender'][uploads.length % 4], tag: 'JUST ADDED', bars: Array.from({ length: 24 }, (_, i) => 18 + ((i * 19 + title.length * 7) % 30)), audioAvailable: Boolean(audioFile) };
+    const track: Track = { id, title: title.trim(), creator: user.name, category, bpm: Number(bpm) || 90, key: scale.trim(), price: '$10', color: ['sage', 'peach', 'blue', 'lavender'][uploads.length % 4], tag: 'JUST ADDED', bars: Array.from({ length: 24 }, (_, i) => 18 + ((i * 19 + title.length * 7) % 30)), audioAvailable: Boolean(audioFile) };
     if (audioFile) {
       try {
         await saveAudioFile(id, audioFile);
@@ -622,7 +626,7 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
     {notice && <div className="success-notice"><Check size={16} /> {notice}</div>}
     <div className="stats-grid"><StatCard label="TOTAL PLAYS" value="2,481" trend="↑ 18% this month" icon={<Headphones />} /><StatCard label="YOUR SOUNDS" value={String(uploads.length).padStart(2, '0')} trend="Keep the good stuff coming" icon={<AudioLines />} /><StatCard label="EARNINGS" value="$384.20" trend="↑ $62.40 this month" icon={<BarChart3 />} /><StatCard label="COLLECTIONS" value="126" trend="People saved your sound" icon={<Heart />} /></div>
     <div className="artist-plan-shortcut"><span><b>Explore artist plans</b><small>Compare Free, Artist Pro, and Artist Starter.</small></span><Link href="/creator/pricing">View plans <ArrowRight size={14} /></Link></div>
-    {showUpload && <form className="upload-panel" onSubmit={submit}><div className="upload-panel-title"><div><span className="form-kicker">NEW RELEASE</span><h2>Put a sound out there.</h2></div><button type="button" className="icon-button" onClick={() => setShowUpload(false)} aria-label="Close upload"><X size={19} /></button></div><div className="upload-fields">    <label className="field-label">Sound title<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give it a name" /></label><label className="field-label">Genre<select value={category} onChange={(event) => setCategory(event.target.value)}>{genres.map((item) => <option key={item}>{item}</option>)}</select></label><label className="field-label">Tempo (BPM)<input type="number" min="40" max="240" value={bpm} onChange={(event) => setBpm(event.target.value)} /></label></div><label className="upload-drop"><Upload size={20} /><span><b>{audioFile ? audioFile.name : 'Choose an audio file'}</b><small>{audioFile ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB · ready to publish` : 'MP3, WAV, OGG, M4A, or FLAC · up to 100 MB · optional'}</small></span><input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.aiff" onChange={(event) => chooseAudio(event.target.files?.[0])} /></label>{uploadError && <p className="upload-error" role="alert">{uploadError}</p>}<p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit">Publish release <ArrowRight size={16} /></button></form>}
+    {showUpload && <form className="upload-panel" onSubmit={submit}><div className="upload-panel-title"><div><span className="form-kicker">NEW RELEASE</span><h2>Put a sound out there.</h2></div><button type="button" className="icon-button" onClick={() => setShowUpload(false)} aria-label="Close upload"><X size={19} /></button></div><div className="upload-fields">    <label className="field-label">Sound title<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give it a name" /></label><label className="field-label">Genre<select value={category} onChange={(event) => setCategory(event.target.value)}>{genres.map((item) => <option key={item}>{item}</option>)}</select></label><label className="field-label">Tempo (BPM)<input type="number" min="40" max="240" value={bpm} onChange={(event) => setBpm(event.target.value)} /></label><label className="field-label">Song scale<input required value={scale} onChange={(event) => setScale(event.target.value)} placeholder="e.g. C Major" /></label></div><label className="upload-drop"><Upload size={20} /><span><b>{audioFile ? audioFile.name : 'Choose an audio file'}</b><small>{audioFile ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB · ready to publish` : 'MP3, WAV, OGG, M4A, or FLAC · up to 100 MB · optional'}</small></span><input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.aiff" onChange={(event) => chooseAudio(event.target.files?.[0])} /></label>{uploadError && <p className="upload-error" role="alert">{uploadError}</p>}<p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit">Publish release <ArrowRight size={16} /></button></form>}
     <div className="dashboard-content"><div className="dashboard-list-header"><div><span className="form-kicker">YOUR CATALOG</span><h2>Sounds in the wild</h2></div><button className="filter-button"><SlidersHorizontal size={14} /> All sounds <ChevronDown size={14} /></button></div>{uploads.length ? <div className="creator-track-list">{uploads.map((track) => <div className="creator-track-row" key={track.id}><div className={`mini-art art-${track.color}`}><Music2 size={19} /></div><button className="row-play" onClick={() => togglePlay(track.id)} aria-label="Play sound">{playing === track.id ? 'Ⅱ' : <Play size={13} fill="currentColor" />}</button><div className="row-track-copy"><strong>{track.title}</strong><span>{track.category} · {track.bpm} BPM</span></div><span className="status-pill"><i /> LIVE</span><span className="row-plays">0 PLAYS</span><button className="more-button" aria-label="More options">···</button></div>)}</div> : <div className="creator-empty"><div className="empty-disc"><AudioLines size={24} /></div><div><h3>The first one is the best one.</h3><p>Your catalog’s looking a little quiet. Let’s change that.</p></div><button className="button button-outline" onClick={() => setShowUpload(true)}>Add your first sound <ArrowRight size={15} /></button></div>}</div>
     <div className="creator-tip"><Sparkles size={17} /><div><b>A little studio note</b><span>Good descriptions help your sounds find their people. Tell them what inspired you.</span></div><ArrowRight size={16} /></div>
   </main>;

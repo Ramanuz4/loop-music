@@ -90,3 +90,59 @@
   color: inherit;
   cursor: pointer;
 }
+
+.field-label {
+  font-size: 12px;
+}
+
+.field-label input,
+.field-label select {
+  font-size: 13px;
+}
+
+.track-info .track-creator,
+.row-track-copy span,
+.creator-tip span,
+.creator-empty p,
+.table-creator,
+.table-genre,
+.table-track small {
+  font-size: 11px;
+}
+
+.stat-card > small,
+.dashboard-heading p,
+.filter-button,
+.people-panel p {
+  font-size: 11px;
+}
+
+.upload-fields {
+  grid-template-columns: 2fr 1fr 1fr 1.2fr;
+}
+
+.upload-drop {
+  font-size: 12px;
+}
+
+.upload-drop small,
+.upload-error,
+.upload-panel .upload-fee-note {
+  font-size: 12px;
+}
+
+@media (max-width: 650px) {
+  .upload-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.portal-page .chat-widget-embedded {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: min(560px, calc(100dvh - 280px));
+  min-height: 420px;
+  max-height: 620px;
+  box-shadow: 0 12px 40px #17191518;
+}

@@ -281,6 +281,7 @@ function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playin
     const matchesQuery = `${track.title} ${track.creator} ${track.category}`.toLowerCase().includes(query.trim().toLowerCase());
     return matchesQuery && (genre === 'All sounds' || track.category === genre);
   });
+  const displayedTracks = filteredTracks.slice(0, 3);
 
   return <div className="app-shell">
     <header className="site-header">
@@ -312,7 +313,7 @@ function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playin
       <section className="sounds-section section-wrap" id="sounds">
         <div className="section-heading">
           <div><div className="eyebrow"><span className="eyebrow-line" /> THE LOOP COLLECTION</div><h2>Sounds worth<br /><span className="serif-word">finding.</span></h2></div>
-          <div className="section-heading-aside"><span>Independent music, made by artists<br className="mobile-break" /> building something of their own.</span><span className="results-count">SHOWING <span>{String(filteredTracks.length).padStart(2, '0')}</span> TRACKS</span></div>
+          <div className="section-heading-aside"><span>Independent music, made by artists<br className="mobile-break" /> building something of their own.</span><span className="results-count">SHOWING <span>{String(displayedTracks.length).padStart(2, '0')}</span> TRACKS</span></div>
         </div>
         <div className="discovery-controls">
           <div className="genre-tabs" role="group" aria-label="Filter songs by genre">
@@ -320,7 +321,7 @@ function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playin
           </div>
           <div className="search-box"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a sound..." aria-label="Search songs or artists" />{query && <button aria-label="Clear search" onClick={() => setQuery('')}><X size={13} /></button>}</div>
         </div>
-        {filteredTracks.length ? <div className="track-grid">{filteredTracks.map((track, index) => <TrackCard key={track.id} track={track} index={index} playing={playing} togglePlay={togglePlay} />)}</div> : <div className="portal-empty"><Disc3 size={28} /><h2>No sounds found.</h2><p>Try another title, artist, or genre.</p><button className="text-link" onClick={() => { setQuery(''); setGenre('All sounds'); }}>Clear filters <ArrowRight size={15} /></button></div>}
+        {filteredTracks.length ? <div className="track-grid">{displayedTracks.map((track, index) => <TrackCard key={track.id} track={track} index={index} playing={playing} togglePlay={togglePlay} />)}</div> : <div className="portal-empty"><Disc3 size={28} /><h2>No sounds found.</h2><p>Try another title, artist, or genre.</p><button className="text-link" onClick={() => { setQuery(''); setGenre('All sounds'); }}>Clear filters <ArrowRight size={15} /></button></div>}
         <div className="browse-footer"><span>GOOD SOUND FINDS ITS PEOPLE.</span><span>MADE FOR ARTISTS, SHARED WITH EVERYONE.</span></div>
       </section>
       <section className="manifesto" id="how-it-works">

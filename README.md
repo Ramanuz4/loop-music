@@ -6,13 +6,19 @@ A responsive Next.js portal for artists and the Loop team. Artist demo accounts 
 
 1. Install Node.js 20.9 or newer.
 2. Install dependencies with `npm install`.
-3. Copy `.env.example` to `.env.local` and set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and a random `ADMIN_SESSION_SECRET` of at least 32 bytes.
+3. Copy `.env.example` to `.env.local` and fill in the Firebase and Supabase values required by your environment.
 4. Start the app with `npm run dev` and open the local address it prints.
 5. Check a production build with `npm run build`.
 
-The local `.env.local` contains private development credentials and must never be committed. Configure the same environment variables in the deployment environment before enabling admin access there. Admin sessions use an eight-hour, signed, HttpOnly cookie.
+The local `.env.local` contains private development credentials and must never be committed. Configure the same environment variables in the deployment environment before enabling admin access there. Supabase manages the authentication cookies.
 
-To grant the Firebase custom `admin` claim to an existing Firebase Auth user, set `ADMIN_EMAIL` to that user's email and add the Firebase service-account values shown in `.env.example`, then run `node scripts/make-admin.mjs`. Keep the service-account private key secret.
+To grant a Firebase custom `admin` claim to an existing Firebase Auth user, set `ADMIN_EMAIL` in your shell or another private environment source and add the Firebase service-account values shown in `.env.example`, then run `node scripts/make-admin.mjs`. Keep the service-account private key secret.
+
+## Supabase admin authentication
+
+Artist and admin accounts use Supabase Auth. Admin access requires the account's `app_metadata.role` to equal `admin`. Set that role in the Supabase SQL Editor, then sign out and sign in again so the role is included in a fresh session.
+
+The admin login route verifies the password through Supabase and checks the role on the server. The `/admin` proxy also checks the server-verified role before allowing access. Do not put an admin password or an admin email in `.env.local`.
 
 ## Demo flows
 
@@ -20,4 +26,4 @@ To grant the Firebase custom `admin` claim to an existing Firebase Auth user, se
 - Loop team members can sign in at `/admin/login`. Admin credentials are checked server-side; direct `/admin` routes require a valid session.
 - The artist upload form accepts MP3, WAV, OGG, M4A, AAC, FLAC, and AIFF files up to 100 MB. Uploaded audio is saved in this browser.
 
-Artist demo authentication and data are browser-local. Admin authentication is configured with server-only environment variables. Admin access should use a dedicated authentication provider, a strong unique password, and rate limiting before production use.
+Artist demo authentication and data are browser-local. Supabase authentication is used for real artist and admin accounts. Admin access should use a dedicated account, a strong unique password, and rate limiting before production use.

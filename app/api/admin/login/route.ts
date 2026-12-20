@@ -1,20 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import {
-  ADMIN_SESSION_COOKIE,
-  ADMIN_SESSION_DURATION_SECONDS,
-  createAdminSessionToken,
-  secureStringEqual,
-} from '../../../../src/admin-session';
+import { createSupabaseServerClient } from '../../../../src/lib/supabase/server';
 
 export async function POST(request: NextRequest) {
-  const expectedEmail = process.env.ADMIN_EMAIL;
-  const expectedPassword = process.env.ADMIN_PASSWORD;
-  const token = createAdminSessionToken();
-
-  if (!expectedEmail || !expectedPassword || !token) {
-    return NextResponse.json({ error: 'Admin sign-in is not configured on this server.' }, { status: 503 });
-  }
-
   let credentials: unknown;
   try {
     credentials = await request.json();
@@ -26,20 +13,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Enter your email and password.' }, { status: 400 });
   }
 
-  const emailMatches = secureStringEqual(credentials.email.trim().toLowerCase(), expectedEmail.trim().toLowerCase());
-  const passwordMatches = secureStringEqual(credentials.password, expectedPassword);
-  if (!emailMatches || !passwordMatches) {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: credentials.email.trim(),
+    password: credentials.password,
+  });
+
+  if (error || !data.user) {
     return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
   }
 
-  const response = NextResponse.json({ authenticated: true, email: expectedEmail });
-  response.cookies.set(ADMIN_SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: ADMIN_SESSION_DURATION_SECONDS,
-  });
+  if (data.user.app_metadata?.role !== 'admin') {
+    await supabase.auth.signOut();
+    return NextResponse.json({ error: 'This account does not have admin access.' }, { status: 403 });
+  }
+
+  const response = NextResponse.json({ authenticated: true, email: data.user.email });
   response.headers.set('Cache-Control', 'no-store');
   return response;
 }

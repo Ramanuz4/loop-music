@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { supabase } from './lib/supabase/client';
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, AudioLines, BadgeCheck, BarChart3, Bot, Check,
   ChevronDown, CircleHelp, CreditCard, Disc3, Headphones, Heart, LayoutDashboard, LogOut,
@@ -12,6 +13,7 @@ import {
 type Role = 'creator' | 'admin';
 type User = { name: string; email: string; role: Role };
 type Track = { id: number; title: string; creator: string; category: string; bpm: number; key: string; price: string; color: string; tag: string; bars: number[]; audioAvailable?: boolean };
+type AuthProvider = 'demo' | 'supabase' | 'admin';
 
 const genres = ['Ambient', 'Soul', 'Indie', 'Electronic', 'Hip-hop', 'R&B'];
 const sampleTracks: Track[] = [
@@ -40,6 +42,21 @@ function readUser(): User | null {
 }
 function readUploads(): Track[] {
   try { return JSON.parse(localStorage.getItem('loop-uploads') || '[]') as Track[]; } catch { return []; }
+}
+
+function creatorUserFromSupabase(user: {
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+}): User | null {
+  if (!user.email) return null;
+  const metadataName = user.user_metadata?.name;
+  return {
+    name: typeof metadataName === 'string' && metadataName.trim()
+      ? metadataName.trim()
+      : user.email.split('@')[0],
+    email: user.email,
+    role: 'creator',
+  };
 }
 
 function saveAudioFile(id: number, file: File): Promise<void> {
@@ -83,7 +100,6 @@ function App() {
   const router = useRouter();
 
   useEffect(() => {
-    setUser(readUser());
     setUploads(readUploads());
     if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
       fetch('/api/admin/session', { cache: 'no-store' }).then(async (response) => {
@@ -94,16 +110,58 @@ function App() {
         }
         const adminUser: User = { name: 'Loop Admin', email: session.email, role: 'admin' };
         localStorage.setItem('loop-user', JSON.stringify(adminUser));
+        localStorage.setItem('loop-auth-provider', 'admin');
         setUser(adminUser);
       }).catch((error: unknown) => {
         localStorage.removeItem('loop-user');
+        localStorage.removeItem('loop-auth-provider');
         setUser(null);
         setPlaybackError(error instanceof Error ? error.message : 'Your admin session could not be verified. Please sign in again.');
       }).finally(() => setHasLoadedStorage(true));
     } else {
-      setHasLoadedStorage(true);
+      supabase.auth.getSession().then(({ data }) => {
+        const sessionUser = data.session?.user;
+        const supabaseUser = sessionUser ? creatorUserFromSupabase(sessionUser) : null;
+        if (supabaseUser) {
+          localStorage.setItem('loop-user', JSON.stringify(supabaseUser));
+          localStorage.setItem('loop-auth-provider', 'supabase');
+          setUser(supabaseUser);
+          return;
+        }
+        if (localStorage.getItem('loop-auth-provider') === 'supabase') {
+          localStorage.removeItem('loop-user');
+          localStorage.removeItem('loop-auth-provider');
+          setUser(null);
+          return;
+        }
+        setUser(readUser());
+      }).catch(() => {
+        setUser(readUser());
+      }).finally(() => setHasLoadedStorage(true));
     }
   }, []);
+
+  useEffect(() => {
+    if (pathname.startsWith('/admin')) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const provider = localStorage.getItem('loop-auth-provider');
+      if (session?.user) {
+        if (provider !== 'demo') {
+          const nextUser = creatorUserFromSupabase(session.user);
+          if (nextUser) {
+            localStorage.setItem('loop-user', JSON.stringify(nextUser));
+            localStorage.setItem('loop-auth-provider', 'supabase');
+            setUser(nextUser);
+          }
+        }
+      } else if (provider === 'supabase') {
+        localStorage.removeItem('loop-user');
+        localStorage.removeItem('loop-auth-provider');
+        setUser(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [pathname]);
 
   useEffect(() => {
     let frame = 0;
@@ -143,15 +201,17 @@ function App() {
     if (playbackUrl) URL.revokeObjectURL(playbackUrl);
   }, [playbackUrl]);
 
-  function login(nextUser: User) {
+  function login(nextUser: User, provider: AuthProvider = 'demo') {
     if (nextUser.role !== 'creator') return;
     localStorage.setItem('loop-user', JSON.stringify(nextUser));
+    localStorage.setItem('loop-auth-provider', provider);
     setUser(nextUser);
     router.push('/creator');
   }
   function adminLogin(email: string) {
     const nextUser: User = { name: 'Loop Admin', email, role: 'admin' };
     localStorage.setItem('loop-user', JSON.stringify(nextUser));
+    localStorage.setItem('loop-auth-provider', 'admin');
     setUser(nextUser);
     router.push('/admin');
   }
@@ -164,8 +224,17 @@ function App() {
         setPlaybackError(error instanceof Error ? error.message : 'Could not end the admin session. Please try again.');
         return;
       }
+    } else if (localStorage.getItem('loop-auth-provider') === 'supabase') {
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+      } catch (error) {
+        setPlaybackError(error instanceof Error ? error.message : 'Could not end your Supabase session. Please try again.');
+        return;
+      }
     }
     localStorage.removeItem('loop-user');
+    localStorage.removeItem('loop-auth-provider');
     setUser(null);
     router.push('/');
   }
@@ -555,29 +624,64 @@ export function AdminSectionPage({ section }: { section: string }) {
   return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">LOOP TEAM CONSOLE</span><h1>{title}</h1><p>Manage {title.toLowerCase()} across Loop Music.</p></div></div><div className="portal-card portal-empty"><LayoutDashboard size={28} /><h2>{title} workspace</h2><p>This section is ready for team workflows and account data.</p></div></main>;
 }
 
-function AuthPage({ mode, onSubmit }: { mode: 'login' | 'signup'; onSubmit: (user: User) => void }) {
+function AuthPage({ mode, onSubmit }: { mode: 'login' | 'signup'; onSubmit: (user: User, provider: AuthProvider) => void }) {
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError('');
+    setNotice('');
     if (!email.includes('@')) { setError('Enter a valid email address to continue.'); return; }
-    onSubmit({ name: name.trim() || email.split('@')[0], email, role: 'creator' });
+    setSubmitting(true);
+    try {
+      if (isSignup) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { name: name.trim() || email.split('@')[0] },
+            emailRedirectTo: window.location.origin,
+          },
+        });
+        if (signUpError) throw signUpError;
+        const nextUser = data.user ? creatorUserFromSupabase(data.user) : null;
+        if (data.session && nextUser) {
+          onSubmit(nextUser, 'supabase');
+        } else {
+          setNotice('Check your email and confirm your account before signing in.');
+        }
+      } else {
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        if (signInError) throw signInError;
+        const nextUser = data.user ? creatorUserFromSupabase(data.user) : null;
+        if (!nextUser) throw new Error('Supabase returned an invalid user session.');
+        onSubmit(nextUser, 'supabase');
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Authentication failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
   return <main className="auth-page section-wrap">
     <div className="auth-back"><button className="text-link" onClick={() => router.back()}><ArrowLeft size={15} /> Back</button></div>
     <div className="auth-layout"><div className="auth-editorial"><div className="eyebrow"><span className="eyebrow-line" /> YOUR ARTIST SPACE</div><h1>{isSignup ? <>A little more<br />room to <span className="serif-word">create.</span></> : <>Good to<br />have you <span className="serif-word">back.</span></>}</h1><p>{isSignup ? 'Create your artist account to manage releases, royalties, and distribution.' : 'Pick up where the good stuff left off.'}</p><div className="auth-decoration"><div className="auth-disc"><span /><span /><span /><i><AudioLines size={19} /></i></div><span className="auth-note">ARTIST ACCESS — YOUR SOUND STARTS HERE</span></div></div>
       <form className="auth-form" onSubmit={submit}><div className="form-kicker">{isSignup ? 'MAKE YOURSELF AT HOME' : 'STEP BACK INTO THE SOUND'}</div><h2>{isSignup ? 'Create your account' : 'Welcome back'}</h2><p className="form-subtitle">{isSignup ? 'A few details and you’re in.' : 'Enter your email to continue.'}</p>
         {isSignup && <label className="field-label">Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="What should we call you?" /></label>}
-        <label className="field-label">Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-        <label className="field-label">Password<input required type="password" minLength={6} placeholder="At least 6 characters" /></label>
+        <label className="field-label">Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+        <label className="field-label">Password<input required type="password" minLength={6} autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" /></label>
         {isSignup && <div className="field-label role-label"><span>I’m here as an</span><span className="role-options"><span className="role-selected"><Music2 size={14} />Artist</span></span></div>}
-        {error && <div className="form-error">{error}</div>}
-        <button className="button button-dark auth-submit" type="submit">{isSignup ? 'Create my account' : 'Log in to Loop'} <ArrowRight size={16} /></button>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {notice && <div className="form-notice" role="status">{notice}</div>}
+        <button className="button button-dark auth-submit" type="submit" disabled={submitting}>{submitting ? 'Please wait…' : isSignup ? 'Create my account' : 'Log in to Loop'} <ArrowRight size={16} /></button>
         <div className="auth-switch">{isSignup ? 'Already part of the loop?' : 'New around here?'} <Link href={isSignup ? '/login' : '/signup'}>{isSignup ? 'Log in' : 'Make an account'}</Link></div>
-        <div className="demo-login"><span>JUST LOOKING AROUND?</span><p>Try a demo space</p><div><button type="button" onClick={() => onSubmit({ name: 'Jamie Artist', email: 'artist@loop.demo', role: 'creator' })}><Music2 size={13} /> Artist</button></div></div>
+        <div className="demo-login"><span>JUST LOOKING AROUND?</span><p>Try a demo space</p><div><button type="button" onClick={() => onSubmit({ name: 'Jamie Artist', email: 'artist@loop.demo', role: 'creator' }, 'demo')}><Music2 size={13} /> Artist</button></div></div>
       </form>
     </div>
   </main>;

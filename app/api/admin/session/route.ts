@@ -1,29 +1,23 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import {
-  ADMIN_SESSION_COOKIE,
-  isValidAdminSession,
-} from '../../../../src/admin-session';
+import { createSupabaseServerClient } from '../../../../src/lib/supabase/server';
 
-export function GET(request: NextRequest) {
-  const email = process.env.ADMIN_EMAIL;
-  const authenticated = Boolean(email) && isValidAdminSession(request.cookies.get(ADMIN_SESSION_COOKIE)?.value);
+export async function GET(_request: NextRequest) {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getUser();
+  const user = data.user;
+  const authenticated = !error && user?.app_metadata?.role === 'admin';
   const response = NextResponse.json(
-    authenticated ? { authenticated, email } : { authenticated },
+    authenticated ? { authenticated, email: user.email } : { authenticated },
     { status: authenticated ? 200 : 401 },
   );
   response.headers.set('Cache-Control', 'no-store');
   return response;
 }
 
-export function DELETE() {
+export async function DELETE() {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut();
   const response = NextResponse.json({ authenticated: false });
-  response.cookies.set(ADMIN_SESSION_COOKIE, '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-  });
   response.headers.set('Cache-Control', 'no-store');
   return response;
 }

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from './lib/supabase/client';
+import { SUPABASE_CONFIGURATION_MESSAGE } from './lib/supabase/config';
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, AudioLines, BadgeCheck, BarChart3, Bot, Check,
   ChevronDown, CircleHelp, CreditCard, Disc3, Headphones, Heart, LayoutDashboard, LogOut,
@@ -26,6 +28,13 @@ const sampleTracks: Track[] = [
   { id: -7, title: 'Golden', creator: 'ada lune', category: 'Soul', bpm: 98, key: 'E maj', price: '$10', color: 'butter', tag: 'ON REPEAT', bars: [32, 18, 39, 25, 46, 30, 20, 43, 28, 38, 22, 48, 31, 18, 40, 26, 45, 21, 35, 19, 42, 29, 47, 24] },
   { id: -8, title: 'Night Drive', creator: 'atlas bloom', category: 'Electronic', bpm: 114, key: 'G min', price: '$13', color: 'blue', tag: 'FRESH FIND', bars: [19, 40, 27, 45, 21, 36, 48, 25, 41, 18, 32, 46, 23, 39, 29, 17, 44, 30, 47, 20, 35, 25, 42, 31] },
 ];
+
+function BrandLockup() {
+  return <>
+    <Image className="brand-logo-image" src="/loop-music-logo.png" alt="" width={640} height={640} />
+    <span className="brand-wordmark" aria-hidden="true"><span>LOOP</span><span>MUSIC</span></span>
+  </>;
+}
 
 function readUser(): User | null {
   try {
@@ -118,6 +127,9 @@ function App() {
         setUser(null);
         setPlaybackError(error instanceof Error ? error.message : 'Your admin session could not be verified. Please sign in again.');
       }).finally(() => setHasLoadedStorage(true));
+    } else if (!supabase) {
+      setUser(readUser());
+      setHasLoadedStorage(true);
     } else {
       supabase.auth.getSession().then(({ data }) => {
         const sessionUser = data.session?.user;
@@ -142,7 +154,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (pathname.startsWith('/admin')) return;
+    if (pathname.startsWith('/admin') || !supabase) return;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const provider = localStorage.getItem('loop-auth-provider');
       if (session?.user) {
@@ -226,6 +238,7 @@ function App() {
       }
     } else if (localStorage.getItem('loop-auth-provider') === 'supabase') {
       try {
+        if (!supabase) throw new Error(SUPABASE_CONFIGURATION_MESSAGE);
         const { error } = await supabase.auth.signOut();
         if (error) throw error;
       } catch (error) {
@@ -297,7 +310,7 @@ function App() {
 }
 
 function LoginHeader() {
-  return <header className="login-header"><Link className="brand" href="/discover" aria-label="Explore Loop songs"><span className="brand-mark"><AudioLines size={21} strokeWidth={2.2} /></span><span>loop<span className="brand-dot">.</span></span></Link><div className="entry-actions"><BookCallLink /><Link className="button button-dark" href="/login">Log In</Link><Link className="button button-outline" href="/signup">Sign Up</Link></div></header>;
+  return <header className="login-header"><Link className="brand" href="/discover" aria-label="Explore Loop songs"><BrandLockup /></Link><div className="entry-actions"><BookCallLink /><Link className="button button-dark" href="/login">Log In</Link><Link className="button button-outline" href="/signup">Sign Up</Link></div></header>;
 }
 
 function BookCallLink({ entry = false }: { entry?: boolean }) {
@@ -309,7 +322,7 @@ function BookCallLink({ entry = false }: { entry?: boolean }) {
 function EntryPage() {
   return <main className="entry-page"><section className="entry-card">
     <div className="entry-brand-row">
-      <Link className="brand" href="/discover" aria-label="Explore Loop songs"><span className="brand-mark"><AudioLines size={21} /></span><span>loop<span className="brand-dot">.</span></span></Link>
+      <Link className="brand" href="/discover" aria-label="Explore Loop songs"><BrandLockup /></Link>
       <span className="entry-vinyl auth-disc" aria-hidden="true"><span /><span /><span /><i><AudioLines size={15} /></i></span>
     </div>
     <span className="entry-label">ARTISTS & LOOP TEAM</span>
@@ -346,6 +359,7 @@ function TrackCard({ track, index, playing, togglePlay }: { track: Track; index:
 function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playing: number | null; togglePlay: (id: number) => void }) {
   const [query, setQuery] = useState('');
   const [genre, setGenre] = useState('All sounds');
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const filteredTracks = tracks.filter((track) => {
     const matchesQuery = `${track.title} ${track.creator} ${track.category}`.toLowerCase().includes(query.trim().toLowerCase());
     return matchesQuery && (genre === 'All sounds' || track.category === genre);
@@ -355,17 +369,25 @@ function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playin
   return <div className="app-shell">
     <header className="site-header">
       <div className="header-inner">
-        <Link className="brand" href="/discover" aria-label="Explore Loop songs"><span className="brand-mark"><AudioLines size={19} /></span><span>loop<span className="brand-dot">.</span></span></Link>
-        <div className="header-actions"><Link className="button button-dark dashboard-return-button" href="/creator"><LayoutDashboard size={15} /> <span>Back to dashboard</span><ArrowRight size={14} /></Link></div>
+        <Link className="brand" href="/discover" aria-label="Explore Loop songs"><BrandLockup /></Link>
+        <nav id="discover-navigation" className={`main-nav${navigationOpen ? ' is-open' : ''}`} aria-label="Primary navigation">
+          <a href="#sounds" onClick={() => setNavigationOpen(false)}>Discover</a>
+          <a href="#how-it-works" onClick={() => setNavigationOpen(false)}>How it works</a>
+          <a href="#for-artists" onClick={() => setNavigationOpen(false)}>For artists</a>
+        </nav>
+        <div className="header-actions">
+          <Link className="button button-dark dashboard-return-button" href="/creator"><LayoutDashboard size={15} /> <span>Back to dashboard</span><ArrowRight size={14} /></Link>
+          <button className="mobile-menu" type="button" aria-label={navigationOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={navigationOpen} aria-controls="discover-navigation" onClick={() => setNavigationOpen((open) => !open)}>
+            {navigationOpen ? <X /> : <Menu />}
+          </button>
+        </div>
       </div>
     </header>
     <main>
       <section className="hero section-wrap">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-line" /> A NEW HOME FOR INDEPENDENT MUSIC</div>
+          <div className="eyebrow"><span className="eyebrow-line" /> FROM YOUR SOUND TO THE WORLD</div>
           <h1>Find your<br />next <span className="serif-word">sound.</span></h1>
-          <p className="hero-description">A place for independent artists to share their music and help new audiences find a sound they love.</p>
-          <div className="hero-proof"><span className="avatar-stack" aria-hidden="true"><i>J</i><i>M</i><i>A</i><i>K</i></span><span><b>Independent by nature.</b><br />Connected through sound.</span></div>
         </div>
         <div className="hero-art" aria-label="A spinning Loop Music record">
           <span className="art-orbit orbit-one" /><span className="art-orbit orbit-two" />
@@ -400,13 +422,13 @@ function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playin
           <div className="manifesto-stamp"><div><AudioLines size={25} /><span>INDEPENDENT<br />BY NATURE</span></div></div>
         </div>
       </section>
-      <section className="creator-cta section-wrap">
+      <section className="creator-cta section-wrap" id="for-artists">
         <div className="creator-cta-art"><span className="hero-record"><span className="record-groove" /><span className="record-groove groove-two" /><span className="record-label"><AudioLines size={19} /><span>YOUR SOUND</span></span></span></div>
         <div className="creator-cta-copy"><div className="eyebrow"><span className="eyebrow-line" /> FOR THE PEOPLE MAKING MUSIC</div><h2>Make something<br /><span className="serif-word">worth finding.</span></h2><p>Build your artist home on Loop. Upload your music, manage your releases, and let new listeners discover what you make.</p><Link className="button button-dark" href="/signup">Get started <ArrowRight size={14} /></Link></div>
       </section>
       <div className="bottom-note section-wrap"><span>GOOD MUSIC IS OUT THERE. GO FIND IT.</span><span><AudioLines size={12} /> LOOP MUSIC · MADE FOR ARTISTS</span></div>
     </main>
-    <footer><div className="footer-inner section-wrap"><Link className="brand" href="/discover" aria-label="Loop Music home"><span className="brand-mark"><AudioLines size={17} /></span><span>loop<span className="brand-dot">.</span></span></Link><span className="footer-line">INDEPENDENT SOUNDS, SHARED EVERYWHERE</span><span className="footer-copy">© LOOP MUSIC</span></div></footer>
+    <footer><div className="footer-inner section-wrap"><Link className="brand" href="/discover" aria-label="Loop Music home"><BrandLockup /></Link><span className="footer-line">INDEPENDENT SOUNDS, SHARED EVERYWHERE</span><span className="footer-copy">© LOOP MUSIC</span></div></footer>
   </div>;
 }
 
@@ -531,7 +553,7 @@ function ConsoleLayout({ user, role, onLogout, onSwitchRole, uploadsCount, pathn
     <div className="console-spotlight" ref={spotlightRef} aria-hidden="true" />
     {drawerOpen && <button className="drawer-scrim" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}
     <aside className={`console-sidebar ${drawerOpen ? 'drawer-open' : ''}`}>
-      <Link className="console-brand" href="/discover" aria-label="Explore Loop songs"><span className="console-brand-icon"><AudioLines size={19} /></span><span>loop<span>.</span></span></Link>
+      <Link className="console-brand" href="/discover" aria-label="Explore Loop songs"><BrandLockup /></Link>
       <div className="sidebar-account"><span className="account-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span><b>{user.name}</b><small>{isArtist ? 'ARTIST ACCOUNT' : 'ADMIN ACCOUNT'}</small></span><button aria-label="Log out" title="Log out" onClick={onLogout}><LogOut size={15} /></button></div>
       <div className="sidebar-label">{isArtist ? 'ARTIST WORKSPACE' : 'ADMIN CONSOLE'}</div>
       <nav className="console-nav" aria-label={`${isArtist ? 'Artist' : 'Admin'} navigation`}>
@@ -641,6 +663,8 @@ function AuthPage({ mode, onSubmit }: { mode: 'login' | 'signup'; onSubmit: (use
     if (!email.includes('@')) { setError('Enter a valid email address to continue.'); return; }
     setSubmitting(true);
     try {
+      if (!supabase) throw new Error(SUPABASE_CONFIGURATION_MESSAGE);
+
       if (isSignup) {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,

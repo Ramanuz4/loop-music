@@ -6,7 +6,7 @@ A responsive Next.js portal for artists and the Loop team. Artist demo accounts 
 
 1. Install Node.js 20.9 or newer.
 2. Install dependencies with `npm install`.
-3. Copy `.env.example` to `.env.local` and fill in the Firebase and Supabase values required by your environment.
+3. Copy `.env.example` to `.env.local`. Supabase credentials are only needed for real artist/admin authentication; the local demo flows work without them. To enable Supabase authentication, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to your Supabase project's values.
 4. Start the app with `npm run dev` and open the local address it prints.
 5. Check a production build with `npm run build`.
 

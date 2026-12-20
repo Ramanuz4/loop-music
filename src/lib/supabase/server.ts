@@ -1,7 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { isSupabaseConfigured, SUPABASE_CONFIGURATION_MESSAGE } from './config'
 
 export async function createSupabaseServerClient() {
+  if (!isSupabaseConfigured()) {
+    throw new Error(SUPABASE_CONFIGURATION_MESSAGE);
+  }
+
   const cookieStore = await cookies()
 
   return createServerClient(

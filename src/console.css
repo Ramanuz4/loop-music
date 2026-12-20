@@ -71,7 +71,6 @@
 .console-spotlight:after{content:'';position:absolute;inset:0;background-image:linear-gradient(#3d40370b 1px,transparent 1px),linear-gradient(90deg,#3d40370b 1px,transparent 1px);background-size:38px 38px;mask-image:radial-gradient(ellipse 500px 430px at var(--pointer-x,50%) var(--pointer-y,45%),#000 0%,transparent 100%)}
 .console-sidebar{position:fixed;inset:0 auto 0 0;z-index:50;width:258px;background:#191b18;color:#f2f1eb;display:flex;flex-direction:column;padding:23px 15px 16px}
 .console-brand{display:flex;align-items:center;gap:10px;padding:0 10px 24px;font:800 21px var(--display);letter-spacing:-1.3px;border-bottom:1px solid #ffffff13}
-.console-brand>span:last-child>span{color:#e57550}
 .console-brand-icon{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#e57550;color:#171815}
 .sidebar-account{display:flex;align-items:center;gap:10px;padding:18px 8px 19px;border-bottom:1px solid #ffffff13}
 .account-avatar,.topbar-avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#464941;color:#f4f2e9;font:11px var(--mono)}

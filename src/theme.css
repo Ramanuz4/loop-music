@@ -1,0 +1,1033 @@
+:root {
+  --ink: #181d19;
+  --paper: #d9d9d9;
+  --terracotta: #d66b49;
+  --beige: #dac6b5;
+  --terracotta-ink: color-mix(in srgb, var(--terracotta) 45%, var(--ink));
+  --sage: var(--beige);
+  --lilac: var(--beige);
+  --muted: color-mix(in srgb, var(--ink) 88%, var(--paper));
+  --line: color-mix(in srgb, var(--ink) 22%, var(--paper));
+  --orange: var(--terracotta);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+body {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.app-shell {
+  overflow: clip;
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+}
+
+.brand,
+.console-brand {
+  gap: 10px;
+  font-size: 0;
+  letter-spacing: 0;
+  line-height: 0;
+}
+
+.brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  font: 800 16px/1 var(--display);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.brand-wordmark span:first-child {
+  color: #d66b49;
+}
+
+.brand-wordmark span:last-child {
+  color: #181d19;
+}
+
+.console-brand .brand-wordmark span:last-child {
+  color: var(--beige);
+}
+
+.brand-logo-image {
+  display: block;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.login-header .brand-logo-image {
+  width: 56px;
+  height: 56px;
+}
+
+.entry-card .brand-logo-image {
+  width: 80px;
+  height: 80px;
+}
+
+.footer-inner .brand-logo-image {
+  width: 56px;
+  height: 56px;
+}
+
+.console-brand .brand-logo-image {
+  width: 64px;
+  height: 64px;
+}
+
+.brand-mark,
+.console-brand-icon {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.brand-dot {
+  color: var(--terracotta);
+}
+
+.text-link:hover,
+.auth-switch a,
+.admin-access-card .portal-eyebrow,
+.entry-team-link a:hover,
+.admin-login-back:hover,
+.art-note,
+.ticker-track span,
+.review-button {
+  color: var(--terracotta-ink);
+}
+
+.button-dark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.button-dark:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--sage));
+}
+
+.button-quiet:hover {
+  background: color-mix(in srgb, var(--paper) 90%, var(--ink));
+}
+
+.icon-button:hover {
+  background: color-mix(in srgb, var(--paper) 90%, var(--ink));
+}
+
+.button-outline {
+  border-color: color-mix(in srgb, var(--ink) 35%, transparent);
+  color: var(--ink);
+}
+
+.button-outline:hover {
+  background: var(--paper);
+}
+
+.main-nav a {
+  color: color-mix(in srgb, var(--ink) 84%, transparent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.user-greeting {
+  color: var(--muted);
+}
+
+.main-nav a:hover,
+.main-nav .nav-active {
+  color: var(--ink);
+}
+
+.art-sticker {
+  background: var(--lilac);
+  color: var(--ink);
+}
+
+.art-caption {
+  background: var(--paper);
+}
+
+.art-caption span {
+  color: var(--ink);
+}
+
+.art-sage {
+  background: color-mix(in srgb, var(--sage) 28%, var(--paper));
+}
+
+.art-lavender {
+  background: color-mix(in srgb, var(--lilac) 42%, var(--paper));
+}
+
+.art-peach {
+  background: color-mix(in srgb, var(--terracotta) 22%, var(--paper));
+}
+
+.art-blue {
+  background: color-mix(in srgb, var(--sage) 20%, var(--paper));
+}
+
+.art-butter {
+  background: color-mix(in srgb, var(--paper) 82%, var(--lilac));
+}
+
+.art-rose {
+  background: color-mix(in srgb, var(--terracotta) 16%, var(--lilac));
+}
+
+.track-tag {
+  color: var(--ink);
+}
+
+.auth-disc i,
+.entry-record svg {
+  background: var(--terracotta);
+  color: var(--ink);
+}
+
+.entry-visual {
+  background: color-mix(in srgb, var(--ink) 94%, var(--sage));
+}
+
+.entry-record {
+  background: repeating-radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ink) 90%, var(--paper)) 0 2px,
+    var(--ink) 3px 4px
+  );
+  color: var(--paper);
+}
+
+.entry-visual-caption {
+  color: color-mix(in srgb, var(--paper) 78%, transparent);
+}
+
+.entry-visual-caption span,
+.entry-copy h1 em {
+  color: var(--terracotta);
+}
+
+.console-sidebar {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.console-spotlight {
+  background: radial-gradient(
+    460px circle at var(--pointer-x, 50%) var(--pointer-y, 45%),
+    color-mix(in srgb, var(--terracotta) 19%, transparent),
+    transparent 72%
+  );
+}
+
+.console-nav-link {
+  color: color-mix(in srgb, var(--paper) 72%, transparent);
+}
+
+.console-nav-active,
+.console-nav-active:hover {
+  background: color-mix(in srgb, var(--ink) 84%, var(--paper));
+  color: var(--paper);
+}
+
+.console-nav-active .nav-icon {
+  color: var(--terracotta);
+}
+
+.admin-access-icon {
+  background: color-mix(in srgb, var(--terracotta) 14%, var(--ink));
+  color: var(--terracotta);
+}
+
+.admin-login-form .admin-access-icon {
+  background: color-mix(in srgb, var(--terracotta) 12%, var(--ink));
+  color: var(--terracotta);
+}
+
+.admin-access-card p {
+  color: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+
+.topbar-status i,
+.release-status i {
+  background: var(--sage);
+}
+
+.console-topbar > span i {
+  color: color-mix(in srgb, var(--paper) 75%, transparent);
+}
+
+.portal-card,
+.pricing-card,
+.auth-form {
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+.upload-drop:hover,
+.upload-drop:focus-within {
+  border-color: color-mix(in srgb, var(--ink) 38%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, var(--sage));
+}
+
+.playback-error {
+  border-color: color-mix(in srgb, var(--terracotta) 45%, var(--paper));
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.role-options button.role-selected {
+  color: var(--ink);
+  border-color: var(--terracotta);
+}
+
+body,
+.console-shell {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.site-header,
+.login-header,
+.console-topbar {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+.entry-page,
+.admin-access-page,
+.console-sidebar,
+.manifesto {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.entry-card,
+.admin-login-form,
+.portal-card,
+.pricing-card,
+.info-card,
+.payment-highlight,
+.pricing-callout,
+.auth-form,
+.stat-card,
+.upload-panel,
+.chat-widget,
+.artist-plan-shortcut {
+  color: var(--ink);
+  background: var(--beige);
+  border-color: var(--line);
+}
+
+.admin-access-card {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--ink) 94%, var(--beige));
+  border-color: color-mix(in srgb, var(--paper) 24%, transparent);
+}
+
+.book-call-button,
+.role-options button.role-selected {
+  color: var(--ink);
+  background: var(--beige);
+  border-color: var(--line);
+}
+
+.book-call-entry {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.book-call-entry:hover {
+  background: color-mix(in srgb, var(--ink) 84%, var(--beige));
+  border-color: color-mix(in srgb, var(--ink) 84%, var(--beige));
+}
+
+.book-call-button:hover {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+.button-outline,
+.login-header .button-outline {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+
+.serif-word {
+  color: var(--terracotta-ink);
+}
+
+.ticker,
+.creator-cta-art,
+.creator-tip,
+.admin-note,
+.success-notice {
+  color: var(--ink);
+  background: var(--beige);
+}
+
+.art-sage,
+.art-lavender,
+.art-butter,
+.creator-tip {
+  background: var(--beige);
+}
+
+.art-blue {
+  background: var(--paper);
+}
+
+.art-peach {
+  background: color-mix(in srgb, var(--terracotta) 24%, var(--beige));
+}
+
+.art-rose {
+  background: color-mix(in srgb, var(--terracotta) 18%, var(--paper));
+}
+
+.hero-record {
+  background: repeating-radial-gradient(
+    circle at center,
+    var(--ink) 0 2px,
+    color-mix(in srgb, var(--ink) 82%, var(--paper)) 3px 4px,
+    var(--ink) 5px 7px
+  );
+}
+
+.record-label,
+.auth-disc i,
+.entry-record svg {
+  color: var(--ink);
+  background: var(--terracotta);
+}
+
+.art-orbit {
+  border-color: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+
+.art-sticker,
+.art-caption {
+  color: var(--ink);
+  background: var(--beige);
+}
+
+.art-caption span,
+.track-tag,
+.cover-number {
+  color: var(--ink);
+}
+
+.cover-orb {
+  border-color: color-mix(in srgb, var(--beige) 72%, transparent);
+}
+
+.orb-a {
+  background: color-mix(in srgb, var(--paper) 20%, transparent);
+}
+
+.orb-b {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.cover-wave span,
+.cta-wave span {
+  background: var(--ink);
+}
+
+.play-button {
+  color: var(--ink);
+  background: var(--beige);
+  border-color: color-mix(in srgb, var(--ink) 48%, transparent);
+}
+
+.play-button.is-playing {
+  color: var(--ink);
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+}
+
+.manifesto .button-outline {
+  color: var(--paper);
+  border-color: var(--beige);
+}
+
+.manifesto .button-outline:hover {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--ink) 80%, var(--beige));
+}
+
+.manifesto-stamp > div {
+  color: var(--terracotta);
+  border-color: var(--terracotta);
+}
+
+.creator-cta-art:before,
+.creator-cta-art:after {
+  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.account-avatar,
+.topbar-avatar,
+.profile-large-avatar {
+  color: var(--ink);
+  background: var(--beige);
+}
+
+.sidebar-account button {
+  color: var(--paper);
+}
+
+.chat-launcher,
+.chat-avatar,
+.chat-input button,
+.chat-user {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.chat-launcher:hover {
+  background: color-mix(in srgb, var(--ink) 82%, var(--beige));
+}
+
+.chat-message {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.chat-user .chat-link {
+  color: var(--beige);
+}
+
+.chat-link {
+  color: var(--ink);
+}
+
+.admin-access-icon,
+.admin-login-form .admin-access-icon {
+  color: var(--terracotta);
+  background: color-mix(in srgb, var(--terracotta) 16%, var(--ink));
+}
+
+.admin-access-card .portal-eyebrow,
+.console-nav-active .nav-icon {
+  color: var(--terracotta);
+}
+
+.console-nav-active,
+.console-nav-active:hover {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--ink) 84%, var(--paper));
+}
+
+.console-nav-link,
+.sidebar-account small,
+.sidebar-label,
+.external-nav-icon,
+.sidebar-back,
+.sidebar-switch,
+.console-topbar > span i {
+  color: var(--paper);
+}
+
+.console-nav-link:hover,
+.sidebar-switch:hover,
+.sidebar-back:hover {
+  color: var(--beige);
+}
+
+.console-nav-link:hover {
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+}
+
+.nav-icon {
+  color: var(--beige);
+}
+
+.nav-count {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
+}
+
+.nav-badge {
+  color: var(--ink);
+  background: var(--terracotta);
+}
+
+.topbar-status,
+.drawer-toggle {
+  color: var(--ink);
+}
+
+.topbar-status i,
+.release-status i,
+.status-pill i,
+.status-pill.approved i,
+.admin-live i {
+  background: var(--terracotta);
+}
+
+.artist-plan-shortcut > a,
+.artist-plan-shortcut small,
+.info-card-top,
+.info-card-top i,
+.info-card > p,
+.payment-icon,
+.policy-list p,
+.policy-list p svg,
+.payment-highlight em,
+.portal-inline-link,
+.profile-card p,
+.support-card > svg,
+.support-card p,
+.pricing-callout p,
+.pricing-callout small,
+.payment-highlight small,
+.pricing-card li,
+.pricing-card li:before,
+.plan-tag,
+.plan-price small,
+.plan-summary,
+.upload-fee-note {
+  color: var(--ink);
+}
+
+.release-status,
+.sidebar-account button {
+  color: var(--ink);
+}
+
+.console-sidebar .sidebar-account button {
+  color: var(--paper);
+}
+
+.info-card-top i,
+.payment-icon {
+  background: var(--paper);
+}
+
+.admin-access-card p,
+.entry-visual-caption,
+.entry-copy > p,
+.entry-note,
+.entry-top > span,
+.entry-footer,
+.console-sidebar .sidebar-account small,
+.console-sidebar .sidebar-label {
+  color: var(--paper);
+}
+
+.admin-access-card p,
+.entry-visual-caption,
+.entry-copy > p,
+.entry-note,
+.entry-top > span,
+.entry-footer,
+.manifesto-index,
+.manifesto-content p {
+  color: color-mix(in srgb, var(--paper) 90%, var(--beige));
+}
+
+.manifesto,
+.manifesto-index,
+.manifesto-content p {
+  color: color-mix(in srgb, var(--paper) 90%, var(--beige));
+}
+
+.entry-label,
+.entry-card > p,
+.entry-card .entry-note,
+.entry-book-call > span,
+.entry-team-link,
+.entry-team-link a,
+.admin-login-copy > p,
+.admin-login-back,
+.portal-eyebrow,
+.portal-heading p,
+.portal-empty > svg,
+.portal-empty p,
+.release-row small,
+.portal-footnote,
+.pricing-footnote,
+.profile-card p,
+.support-card p,
+.pricing-callout p,
+.chat-widget > header small,
+.chat-widget > header button,
+.hero-description,
+.hero-proof,
+.hero-proof b,
+.eyebrow,
+.hero-bottom-label,
+.ticker-track,
+.section-heading-aside,
+.results-count,
+.genre-tabs button,
+.search-box,
+.search-box input::placeholder,
+.track-creator,
+.like-button,
+.track-meta,
+.track-price,
+.browse-footer,
+.empty-results,
+.art-caption strong,
+.cta-art-caption,
+.creator-cta-copy p,
+.bottom-note,
+.footer-line,
+.footer-copy,
+.auth-editorial p,
+.auth-note,
+.form-kicker,
+.form-subtitle,
+.field-label,
+.field-label input::placeholder,
+.auth-switch,
+.demo-login > span,
+.demo-login p,
+.dashboard-topline,
+.dashboard-date,
+.dashboard-heading p,
+.stat-top,
+.stat-top i,
+.stat-card > small,
+.filter-button,
+.creator-empty p,
+.mini-art,
+.table-thumb,
+.row-track-copy span,
+.status-pill,
+.row-plays,
+.more-button,
+.creator-tip b,
+.creator-tip span,
+.creator-tip > svg:last-child,
+.upload-drop,
+.upload-drop small,
+.upload-drop svg,
+.upload-drop b,
+.admin-live,
+.admin-tabs button,
+.table-header,
+.table-track small,
+.table-creator,
+.table-genre,
+.people-illustration,
+.people-panel p,
+.admin-note,
+.admin-note > span:nth-child(2),
+.admin-note > span:last-child,
+.search-box,
+.empty-disc {
+  color: var(--ink);
+}
+
+.hero-description,
+.section-heading-aside,
+.track-creator,
+.track-meta,
+.browse-footer,
+.empty-results,
+.creator-cta-copy p,
+.bottom-note,
+.footer-line,
+.footer-copy,
+.portal-heading p,
+.portal-empty p,
+.release-row small,
+.portal-footnote,
+.pricing-footnote,
+.support-card p,
+.auth-editorial p,
+.form-kicker,
+.form-subtitle,
+.field-label input::placeholder,
+.auth-switch,
+.demo-login > span,
+.demo-login p,
+.dashboard-topline,
+.dashboard-date,
+.dashboard-heading p,
+.stat-top,
+.stat-card > small,
+.creator-empty p,
+.row-track-copy span,
+.status-pill,
+.row-plays,
+.more-button,
+.creator-tip span,
+.table-header,
+.table-track small,
+.table-creator,
+.table-genre,
+.people-panel p,
+.admin-note > span:last-child {
+  color: var(--muted);
+}
+
+.entry-card .entry-note,
+.entry-card > p,
+.entry-label,
+.entry-book-call > span,
+.entry-team-link,
+.entry-team-link a,
+.admin-login-copy > p,
+.admin-login-back,
+.portal-eyebrow,
+.portal-empty > svg,
+.chat-widget > header small,
+.chat-widget > header button,
+.eyebrow,
+.hero-bottom-label,
+.results-count,
+.genre-tabs button,
+.search-box,
+.search-box input::placeholder,
+.track-creator,
+.like-button,
+.track-meta,
+.track-price,
+.art-caption span,
+.cta-art-caption,
+.auth-note,
+.form-kicker,
+.form-subtitle,
+.field-label,
+.field-label input::placeholder,
+.auth-switch,
+.demo-login > span,
+.demo-login p,
+.dashboard-topline,
+.dashboard-date,
+.stat-top,
+.stat-top i,
+.filter-button,
+.mini-art,
+.table-thumb,
+.row-track-copy span,
+.status-pill,
+.row-plays,
+.more-button,
+.upload-drop,
+.upload-drop svg,
+.upload-drop b,
+.admin-tabs button,
+.table-header,
+.people-illustration {
+  color: var(--muted);
+}
+
+.entry-visual-caption span,
+.manifesto-content h2 .serif-word,
+.art-note,
+.text-link:hover,
+.auth-switch a,
+.entry-team-link a:hover,
+.admin-login-back:hover,
+.review-button,
+.results-count span,
+.like-button:hover,
+.like-button.liked,
+.topline-slash,
+.dashboard-date svg,
+.upload-drop svg,
+.policy-list p svg {
+  color: var(--terracotta-ink);
+}
+
+.entry-visual-caption span,
+.entry-copy h1 em,
+.manifesto-content h2 .serif-word {
+  color: var(--terracotta);
+}
+
+.eyebrow-line,
+.meta-dot {
+  background: var(--terracotta);
+}
+
+.playback-error,
+.form-error,
+.upload-error {
+  color: var(--ink);
+  background: var(--beige);
+  border-color: var(--terracotta);
+}
+
+.field-label input,
+.field-label select,
+.search-box input,
+.chat-input input {
+  color: var(--ink);
+  background: var(--beige);
+  border-color: var(--line);
+}
+
+.chat-input input {
+  background: transparent;
+}
+
+.chat-input input::placeholder {
+  color: var(--muted);
+}
+
+.filter-button,
+.demo-login button,
+.role-options button,
+.upload-drop {
+  border-color: var(--line);
+}
+
+.search-box {
+  border-color: var(--line);
+}
+
+.auth-disc {
+  background: repeating-radial-gradient(
+    circle at center,
+    var(--ink) 0 2px,
+    color-mix(in srgb, var(--ink) 84%, var(--paper)) 3px 4px,
+    color-mix(in srgb, var(--ink) 90%, var(--beige)) 5px 7px
+  );
+}
+.people-illustration,
+.empty-disc,
+.admin-note {
+  color: var(--ink);
+  background: var(--beige);
+}
+
+.auth-disc::before {
+  background: var(--beige);
+}
+
+.auth-disc::after,
+.hero-record::after {
+  background: conic-gradient(
+    from 10deg,
+    transparent 0deg 28deg,
+    color-mix(in srgb, var(--paper) 10%, transparent) 34deg,
+    color-mix(in srgb, var(--paper) 92%, transparent) 43deg,
+    color-mix(in srgb, var(--beige) 45%, transparent) 52deg,
+    transparent 64deg 360deg
+  );
+}
+
+.upload-error,
+.form-error {
+  color: var(--ink);
+  background: var(--beige);
+  border-left: 2px solid var(--terracotta);
+}
+
+.field-label input:focus,
+.field-label select:focus {
+  border-color: var(--terracotta);
+  outline-color: var(--terracotta);
+}
+
+.entry-visual {
+  background: var(--ink);
+}
+
+.entry-record {
+  color: var(--paper);
+}
+
+.console-spotlight {
+  background: radial-gradient(
+    460px circle at var(--pointer-x, 50%) var(--pointer-y, 45%),
+    color-mix(in srgb, var(--terracotta) 20%, transparent),
+    transparent 72%
+  );
+}
+
+.console-topbar > span,
+.console-topbar > span i {
+  color: var(--muted);
+}
+
+.admin-access-page {
+  background: var(--ink);
+}
+
+.admin-login-form {
+  color: var(--ink);
+}
+
+.success-notice,
+.form-notice {
+  color: var(--ink);
+  background: var(--beige);
+}
+
+.form-notice {
+  border-left: 2px solid var(--terracotta);
+}
+
+:focus-visible {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 3px;
+}
+
+.drawer-scrim {
+  background: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+
+::selection {
+  color: var(--ink);
+  background: var(--terracotta);
+}
+
+@media (max-width: 680px) {
+  .site-header .brand-logo-image,
+  .login-header .brand-logo-image {
+    width: 40px;
+    height: 40px;
+  }
+
+  .site-header .brand-wordmark,
+  .login-header .brand-wordmark {
+    gap: 0.25em;
+    font-size: 12px;
+  }
+
+  .entry-card .brand-logo-image {
+    width: 56px;
+    height: 56px;
+  }
+
+  .entry-card .brand-wordmark {
+    gap: 0.2em;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .site-header .brand {
+    gap: 6px;
+  }
+
+  .site-header .brand-logo-image {
+    width: 34px;
+    height: 34px;
+  }
+
+  .site-header .brand-wordmark {
+    gap: 0.2em;
+    font-size: 10px;
+  }
+}
+

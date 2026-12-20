@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '../../../../src/lib/supabase/server';
+import { isSupabaseConfigured, SUPABASE_CONFIGURATION_MESSAGE } from '../../../../src/lib/supabase/config';
 
 export async function POST(request: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ error: SUPABASE_CONFIGURATION_MESSAGE }, { status: 503 });
+  }
+
   let credentials: unknown;
   try {
     credentials = await request.json();

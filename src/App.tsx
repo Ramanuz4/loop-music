@@ -14,10 +14,47 @@ import {
 
 type Role = 'creator' | 'admin';
 type User = { name: string; email: string; role: Role };
-type Track = { id: number; title: string; creator: string; category: string; bpm: number; key: string; price: string; color: string; tag: string; bars: number[]; audioAvailable?: boolean };
+type Track = { id: number; title: string; creator: string; category: string; bpm: number; key: string; price: string; color: string; tag: string; bars: number[]; audioAvailable?: boolean; featuredArtists?: string; releaseDate?: string; coverArtAvailable?: boolean };
 type AuthProvider = 'demo' | 'supabase' | 'admin';
 
 const genres = ['Ambient', 'Soul', 'Indie', 'Electronic', 'Hip-hop', 'R&B'];
+const uploadGenres = [
+  'A Cappella', 'Acid Jazz', 'Acid House', 'African Music', 'Afrobeat', 'Afrobeats',
+  'Afro House', 'Afro-pop', 'Afro Soul', 'Amapiano',
+  'Alternative', 'Alternative Country', 'Alternative Dance', 'Alternative Hip-hop',
+  'Alternative Metal', 'Alternative Pop', 'Alternative R&B', 'Alternative Rock',
+  'Ambient', 'Ambient House', 'Americana', 'Anime', 'Arabic Pop', 'Art Pop', 'Art Rock',
+  'Asian Pop', 'Avant-garde', 'Bachata', 'Baroque', 'Bass Music', 'Bebop', 'Big Band',
+  'Bluegrass', 'Blues', 'Blues Rock', 'Bollywood', 'Boogie', 'Breakbeat', 'Breakcore',
+  'Bossa Nova', 'Brazilian', 'Brazilian Funk', 'Britpop', 'C-pop', 'Cajun', 'Calypso',
+  'Cantopop', 'Celtic', 'Chamber Music', 'Chanson', "Children's Music", 'Chillout', 'Chiptune',
+  'Christian', 'Christian Hip-hop', 'Christian Rock', 'City Pop', 'Classical', 'Classic Rock',
+  'Comedy', 'Contemporary Classical', 'Contemporary Folk', 'Contemporary Jazz',
+  'Contemporary R&B', 'Country', 'Country Pop', 'Country Rock', 'Cumbia', 'Dance', 'Dance Pop',
+  'Dancehall', 'Deep House', 'Disco', 'Downtempo', 'Dream Pop', 'Drill', 'Drum and Bass',
+  'Dub', 'Dubstep', 'Easy Listening', 'EDM', 'Electro', 'Electro House', 'Electropop',
+  'Electronic', 'Emo', 'Eurodance', 'Experimental', 'Fado', 'Film Score', 'Flamenco',
+  'Folk', 'Folk Rock', 'Forró', 'French Pop', 'Funk', 'Funk Rock', 'Future Bass',
+  'Future Garage', 'Garage', 'Garage Rock', 'German Pop', 'Gospel', 'Gothic Rock', 'Grime',
+  'Grindcore', 'Grunge', 'Hard Bop', 'Hardcore', 'Hardcore Punk', 'Hard Rock', 'Hardstyle',
+  'Heavy Metal', 'Highlife', 'Hindustani Classical', 'Hip-hop', 'House', 'Hyperpop', 'Indie',
+  'Indie Electronic', 'Indie Folk', 'Indie Pop', 'Indie Rock', 'Industrial',
+  'Instrumental', 'Italo Disco', 'J-pop', 'J-rock', 'Jazz', 'Jazz Fusion', 'Jazz Rap',
+  'K-pop', 'K-rock', 'Kizomba', 'Latin', 'Latin Jazz', 'Latin Pop', 'Latin Rock', 'Latin Urban',
+  'Lo-fi', 'Lounge',
+  'Mambo', 'Mandopop', 'Mariachi', 'Math Rock', 'Metal', 'Metalcore', 'Minimal',
+  'Modern Classical', 'Motown', 'Musical Theatre', 'New Age', 'New Wave', 'Noise',
+  'New Orleans Jazz', 'Nu-disco', 'Nu-metal', 'Opera', 'Orchestral', 'Other', 'Outlaw Country',
+  'Pop', 'Pop Punk', 'Pop Rock', 'Post-punk', 'Post-rock', 'Power Metal', 'Progressive House',
+  'Progressive Metal', 'Progressive Rock', 'Progressive Trance', 'Psytrance', 'Punk', 'Punk Rock', 'R&B',
+  'Ragga', 'Reggae', 'Reggaeton', 'Rock', 'Rockabilly', 'Rock and Roll', 'Salsa', 'Samba',
+  'Sertanejo', 'Shoegaze', 'Singer-songwriter', 'Ska', 'Slowcore', 'Smooth Jazz', 'Soca',
+  'Soul', 'Soundtrack', 'Southern Rock', 'Swing', 'Synth-pop', 'Synthwave', 'Tango',
+  'Tech House', 'Techno', 'Teen Pop', 'Thrash Metal', 'Traditional Country', 'Traditional Folk',
+  'Traditional Jazz', 'Trance', 'Trap', 'Trip-hop', 'UK Drill', 'UK Garage',
+  'Urban Contemporary', 'Vaporwave', 'Vocal Jazz', 'West Coast Hip-hop', 'World Music',
+  'Zouk', 'Zydeco',
+];
 const sampleTracks: Track[] = [
   { id: -1, title: 'Soft Focus', creator: 'moss.wav', category: 'Ambient', bpm: 84, key: 'C maj', price: '$12', color: 'sage', tag: 'NEW DROP', bars: [16, 29, 21, 43, 35, 18, 30, 48, 37, 22, 43, 27, 35, 17, 40, 31, 22, 45, 28, 38, 17, 31, 45, 25] },
   { id: -2, title: 'After Hours', creator: 'Niko June', category: 'Soul', bpm: 92, key: 'F min', price: '$8', color: 'lavender', tag: 'TRENDING', bars: [20, 32, 46, 26, 40, 18, 35, 48, 24, 37, 18, 44, 30, 22, 47, 34, 20, 40, 27, 46, 31, 19, 38, 24] },
@@ -68,16 +105,20 @@ function creatorUserFromSupabase(user: {
   };
 }
 
-function saveAudioFile(id: number, file: File): Promise<void> {
+function hasAllowedFileType(file: File, extensions: RegExp, mimeTypes: string[]): boolean {
+  return extensions.test(file.name) && (!file.type || mimeTypes.includes(file.type.toLowerCase()));
+}
+
+function saveSongFiles(id: number, audioFile: File, coverArtFile: File): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('loop-audio-library', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('audio', { keyPath: 'id' });
     request.onerror = () => reject(request.error ?? new Error('Could not open local audio storage.'));
     request.onsuccess = () => {
       const transaction = request.result.transaction('audio', 'readwrite');
-      transaction.objectStore('audio').put({ id, file });
+      transaction.objectStore('audio').put({ id, file: audioFile, coverArt: coverArtFile });
       transaction.oncomplete = () => { request.result.close(); resolve(); };
-      transaction.onerror = () => { request.result.close(); reject(transaction.error ?? new Error('Could not save this audio file.')); };
+      transaction.onerror = () => { request.result.close(); reject(transaction.error ?? new Error('Could not save the song files.')); };
     };
   });
 }
@@ -716,46 +757,79 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
   const pathname = usePathname();
   const [showUpload, setShowUpload] = useState(pathname === '/creator/upload');
   const [title, setTitle] = useState('');
+  const [artistName, setArtistName] = useState(user.name);
   const [category, setCategory] = useState('Ambient');
-  const [bpm, setBpm] = useState('90');
-  const [scale, setScale] = useState('');
+  const [featuredArtists, setFeaturedArtists] = useState('');
+  const [releaseDate, setReleaseDate] = useState('');
   const [notice, setNotice] = useState('');
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [coverArtFile, setCoverArtFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState('');
   function chooseAudio(file: File | undefined) {
     setUploadError('');
-    if (!file) return;
-    const extensionLooksAudio = /\.(mp3|wav|ogg|m4a|aac|flac|aiff?)$/i.test(file.name);
-    if (file.type && !file.type.startsWith('audio/') && !extensionLooksAudio) {
-      setUploadError('Choose an audio file such as MP3, WAV, OGG, M4A, or FLAC.');
+    if (!file) { setAudioFile(null); return; }
+    if (!hasAllowedFileType(file, /\.(mp3|wav|flac)$/i, ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave', 'audio/flac', 'audio/x-flac'])) {
+      setAudioFile(null);
+      setUploadError('Choose an MP3, WAV, or FLAC audio file.');
       return;
     }
     if (file.size > 100 * 1024 * 1024) {
+      setAudioFile(null);
       setUploadError('Audio files must be smaller than 100 MB.');
       return;
     }
     setAudioFile(file);
   }
+  function chooseCoverArt(file: File | undefined) {
+    setUploadError('');
+    if (!file) { setCoverArtFile(null); return; }
+    if (!hasAllowedFileType(file, /\.(jpe?g|png)$/i, ['image/jpeg', 'image/jpg', 'image/png'])) {
+      setCoverArtFile(null);
+      setUploadError('Choose a JPG or PNG image for the song cover art.');
+      return;
+    }
+    setCoverArtFile(file);
+  }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const id = Date.now();
-    const track: Track = { id, title: title.trim(), creator: user.name, category, bpm: Number(bpm) || 90, key: scale.trim(), price: '$10', color: ['sage', 'peach', 'blue', 'lavender'][uploads.length % 4], tag: 'JUST ADDED', bars: Array.from({ length: 24 }, (_, i) => 18 + ((i * 19 + title.length * 7) % 30)), audioAvailable: Boolean(audioFile) };
-    if (audioFile) {
-      try {
-        await saveAudioFile(id, audioFile);
-      } catch (error) {
-        setUploadError(error instanceof Error ? error.message : 'Could not save your audio file.');
-        return;
-      }
+    setUploadError('');
+    if (!title.trim() || !artistName.trim()) {
+      setUploadError('Enter a song title and artist name before publishing.');
+      return;
     }
-    onUpload(track); setTitle(''); setAudioFile(null); setShowUpload(false); setUploadError(''); setNotice(audioFile ? 'Your sound and audio file were saved in this browser.' : 'Your sound is live in the marketplace.'); window.setTimeout(() => setNotice(''), 3500);
+    if (!audioFile || !coverArtFile) {
+      setUploadError('Choose both cover art and an audio file before publishing.');
+      return;
+    }
+    const id = Date.now();
+    const track: Track = { id, title: title.trim(), creator: artistName.trim(), category, bpm: 90, key: '', price: '$10', color: ['sage', 'peach', 'blue', 'lavender'][uploads.length % 4], tag: 'JUST ADDED', bars: Array.from({ length: 24 }, (_, i) => 18 + ((i * 19 + title.length * 7) % 30)), audioAvailable: true, featuredArtists: featuredArtists.trim(), releaseDate, coverArtAvailable: true };
+    try {
+      await saveSongFiles(id, audioFile, coverArtFile);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Could not save your song files.');
+      return;
+    }
+    onUpload(track); setTitle(''); setArtistName(user.name); setFeaturedArtists(''); setReleaseDate(''); setAudioFile(null); setCoverArtFile(null); setShowUpload(false); setUploadError(''); setNotice('Your song, cover art, and audio file were saved in this browser.'); window.setTimeout(() => setNotice(''), 3500);
   }
   return <main className="dashboard-page section-wrap"><div className="dashboard-topline"><span>LOOP STUDIO <span className="topline-slash">/</span> YOUR SPACE</span><span className="dashboard-date">GOOD THINGS TAKE SHAPE HERE <Sparkles size={14} /></span></div>
     <div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> CREATOR DASHBOARD</div><h1>Hey, {user.name.split(' ')[0]}<span className="serif-word">.</span></h1><p>Your sounds are finding their people.</p></div><button className="button button-dark" onClick={() => setShowUpload(!showUpload)}><Plus size={17} /> Add a sound</button></div>
     {notice && <div className="success-notice"><Check size={16} /> {notice}</div>}
     <div className="stats-grid"><StatCard label="TOTAL PLAYS" value="2,481" trend="↑ 18% this month" icon={<Headphones />} /><StatCard label="YOUR SOUNDS" value={String(uploads.length).padStart(2, '0')} trend="Keep the good stuff coming" icon={<AudioLines />} /><StatCard label="EARNINGS" value="$384.20" trend="↑ $62.40 this month" icon={<BarChart3 />} /><StatCard label="COLLECTIONS" value="126" trend="People saved your sound" icon={<Heart />} /></div>
     <div className="artist-plan-shortcut"><span><b>Explore artist plans</b><small>Compare Free, Artist Pro, and Artist Starter.</small></span><Link href="/creator/pricing">View plans <ArrowRight size={14} /></Link></div>
-    {showUpload && <form className="upload-panel" onSubmit={submit}><div className="upload-panel-title"><div><span className="form-kicker">NEW RELEASE</span><h2>Put a sound out there.</h2></div><button type="button" className="icon-button" onClick={() => setShowUpload(false)} aria-label="Close upload"><X size={19} /></button></div><div className="upload-fields">    <label className="field-label">Sound title<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give it a name" /></label><label className="field-label">Genre<select value={category} onChange={(event) => setCategory(event.target.value)}>{genres.map((item) => <option key={item}>{item}</option>)}</select></label><label className="field-label">Tempo (BPM)<input type="number" min="40" max="240" value={bpm} onChange={(event) => setBpm(event.target.value)} /></label><label className="field-label">Song scale<input required value={scale} onChange={(event) => setScale(event.target.value)} placeholder="e.g. C Major" /></label></div><label className="upload-drop"><Upload size={20} /><span><b>{audioFile ? audioFile.name : 'Choose an audio file'}</b><small>{audioFile ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB · ready to publish` : 'MP3, WAV, OGG, M4A, or FLAC · up to 100 MB · optional'}</small></span><input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.aiff" onChange={(event) => chooseAudio(event.target.files?.[0])} /></label>{uploadError && <p className="upload-error" role="alert">{uploadError}</p>}<p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit">Publish release <ArrowRight size={16} /></button></form>}
+    {showUpload && <form className="upload-panel" onSubmit={submit}>
+      <div className="upload-panel-title"><div><span className="form-kicker">NEW RELEASE</span><h2>Put a sound out there.</h2></div><button type="button" className="icon-button" onClick={() => setShowUpload(false)} aria-label="Close upload"><X size={19} /></button></div>
+      <div className="upload-fields">
+        <label className="field-label">Song Title (Required)<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give it a name" /></label>
+        <label className="field-label">Artist Name (Required)<input required value={artistName} onChange={(event) => setArtistName(event.target.value)} placeholder="Artist or band name" /></label>
+        <label className="field-label">Featured Artist(s) (Optional)<input value={featuredArtists} onChange={(event) => setFeaturedArtists(event.target.value)} placeholder="Separate names with commas" /></label>
+        <label className="field-label">Genre (Required)<select required value={category} onChange={(event) => setCategory(event.target.value)}>{uploadGenres.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label className="field-label">Release Date (Optional)<input type="date" value={releaseDate} onChange={(event) => setReleaseDate(event.target.value)} /></label>
+      </div>
+      <label className="upload-drop"><Upload size={20} /><span><b>{coverArtFile ? coverArtFile.name : 'Song Cover Art (Required)'}</b><small>{coverArtFile ? 'Image ready to publish' : 'JPG or PNG'}</small></span><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required onChange={(event) => chooseCoverArt(event.target.files?.[0])} /></label>
+      <label className="upload-drop"><Upload size={20} /><span><b>{audioFile ? audioFile.name : 'Audio File (Required)'}</b><small>{audioFile ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB · ready to publish` : 'WAV, MP3, or FLAC · up to 100 MB'}</small></span><input type="file" accept="audio/mpeg,audio/wav,audio/flac,.mp3,.wav,.flac" required onChange={(event) => chooseAudio(event.target.files?.[0])} /></label>
+      {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
+      <p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit">Publish release <ArrowRight size={16} /></button>
+    </form>}
     <div className="dashboard-content"><div className="dashboard-list-header"><div><span className="form-kicker">YOUR CATALOG</span><h2>Sounds in the wild</h2></div><button className="filter-button"><SlidersHorizontal size={14} /> All sounds <ChevronDown size={14} /></button></div>{uploads.length ? <div className="creator-track-list">{uploads.map((track) => <div className="creator-track-row" key={track.id}><div className={`mini-art art-${track.color}`}><Music2 size={19} /></div><button className="row-play" onClick={() => togglePlay(track.id)} aria-label="Play sound">{playing === track.id ? 'Ⅱ' : <Play size={13} fill="currentColor" />}</button><div className="row-track-copy"><strong>{track.title}</strong><span>{track.category} · {track.bpm} BPM</span></div><span className="status-pill"><i /> LIVE</span><span className="row-plays">0 PLAYS</span><button className="more-button" aria-label="More options">···</button></div>)}</div> : <div className="creator-empty"><div className="empty-disc"><AudioLines size={24} /></div><div><h3>The first one is the best one.</h3><p>Your catalog’s looking a little quiet. Let’s change that.</p></div><button className="button button-outline" onClick={() => setShowUpload(true)}>Add your first sound <ArrowRight size={15} /></button></div>}</div>
     <div className="creator-tip"><Sparkles size={17} /><div><b>A little studio note</b><span>Good descriptions help your sounds find their people. Tell them what inspired you.</span></div><ArrowRight size={16} /></div>
   </main>;

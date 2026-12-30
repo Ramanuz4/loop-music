@@ -24,6 +24,6 @@ The admin login route verifies the password through Supabase and checks the role
 
 - Create an artist demo account from **Sign Up** or use the artist demo button.
 - Loop team members can sign in at `/admin/login`. Admin credentials are checked server-side; direct `/admin` routes require a valid session.
-- The artist upload form accepts MP3, WAV, OGG, M4A, AAC, FLAC, and AIFF files up to 100 MB. Uploaded audio is saved in this browser.
+- The artist upload form saves the song title, artist, optional featured artists and release date, genre, JPG/PNG cover art, and MP3/WAV/FLAC audio (up to 100 MB) in this browser. Song metadata is stored in localStorage and media files in IndexedDB.
 
 Artist demo authentication and data are browser-local. Supabase authentication is used for real artist and admin accounts. Admin access should use a dedicated account, a strong unique password, and rate limiting before production use.

@@ -5,6 +5,16 @@ import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from './lib/supabase/client';
 import { SUPABASE_CONFIGURATION_MESSAGE } from './lib/supabase/config';
 import {
+  createSignedUrl,
+  fetchApprovedPublicSubmissions,
+  fetchReviewHistory,
+  fetchSubmissions,
+  reviewSubmission,
+  uploadSubmission,
+  type SubmissionStatus,
+  type ReviewHistoryRow,
+} from './lib/submissions';
+import {
   ArrowDownRight, ArrowLeft, ArrowRight, AudioLines, BadgeCheck, BarChart3, Bot, Check,
   ChevronDown, CircleHelp, CreditCard, Disc3, Headphones, Heart, LayoutDashboard, LogOut,
   CalendarDays, Menu, Music2, Play, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles,
@@ -13,9 +23,38 @@ import {
 } from 'lucide-react';
 
 type Role = 'creator' | 'admin';
-type User = { name: string; email: string; role: Role };
-type Track = { id: number; title: string; creator: string; category: string; bpm: number; key: string; price: string; color: string; tag: string; bars: number[]; audioAvailable?: boolean; featuredArtists?: string; releaseDate?: string; coverArtAvailable?: boolean };
+type User = { id?: string; name: string; email: string; role: Role };
+type Track = {
+  id: string | number;
+  title: string;
+  creator: string;
+  category: string;
+  bpm: number;
+  key: string;
+  price: string;
+  color: string;
+  tag: string;
+  bars: number[];
+  audioAvailable?: boolean;
+  featuredArtists?: string;
+  releaseDate?: string;
+  coverArtAvailable?: boolean;
+  status?: SubmissionStatus;
+  description?: string;
+  rejectionReason?: string;
+  adminReviewNotes?: string;
+  submissionDate?: string;
+  processingStartedAt?: string;
+  reviewedAt?: string;
+  approvedAt?: string;
+  rejectedAt?: string;
+  audioPath?: string;
+  coverArtPath?: string;
+  publicApproved?: boolean;
+};
 type AuthProvider = 'demo' | 'supabase' | 'admin';
+
+let rejectionPromptInFlight = false;
 
 const genres = ['Ambient', 'Soul', 'Indie', 'Electronic', 'Hip-hop', 'R&B'];
 const uploadGenres = [
@@ -86,17 +125,15 @@ function readUser(): User | null {
     return null;
   }
 }
-function readUploads(): Track[] {
-  try { return JSON.parse(localStorage.getItem('loop-uploads') || '[]') as Track[]; } catch { return []; }
-}
-
 function creatorUserFromSupabase(user: {
+  id?: string;
   email?: string;
   user_metadata?: Record<string, unknown>;
 }): User | null {
   if (!user.email) return null;
   const metadataName = user.user_metadata?.name;
   return {
+    id: user.id,
     name: typeof metadataName === 'string' && metadataName.trim()
       ? metadataName.trim()
       : user.email.split('@')[0],
@@ -109,40 +146,13 @@ function hasAllowedFileType(file: File, extensions: RegExp, mimeTypes: string[])
   return extensions.test(file.name) && (!file.type || mimeTypes.includes(file.type.toLowerCase()));
 }
 
-function saveSongFiles(id: number, audioFile: File, coverArtFile: File): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('loop-audio-library', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('audio', { keyPath: 'id' });
-    request.onerror = () => reject(request.error ?? new Error('Could not open local audio storage.'));
-    request.onsuccess = () => {
-      const transaction = request.result.transaction('audio', 'readwrite');
-      transaction.objectStore('audio').put({ id, file: audioFile, coverArt: coverArtFile });
-      transaction.oncomplete = () => { request.result.close(); resolve(); };
-      transaction.onerror = () => { request.result.close(); reject(transaction.error ?? new Error('Could not save the song files.')); };
-    };
-  });
-}
-
-function loadAudioFile(id: number): Promise<Blob | null> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('loop-audio-library', 1);
-    request.onerror = () => reject(request.error ?? new Error('Could not open local audio storage.'));
-    request.onsuccess = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains('audio')) { database.close(); resolve(null); return; }
-      const transaction = database.transaction('audio', 'readonly');
-      const getRequest = transaction.objectStore('audio').get(id);
-      getRequest.onsuccess = () => { database.close(); resolve((getRequest.result?.file as Blob | undefined) ?? null); };
-      getRequest.onerror = () => { database.close(); reject(getRequest.error ?? new Error('Could not load this audio file.')); };
-    };
-  });
-}
-
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [uploads, setUploads] = useState<Track[]>([]);
+  const [approvedTracks, setApprovedTracks] = useState<Track[]>([]);
+  const [reviewHistory, setReviewHistory] = useState<ReviewHistoryRow[]>([]);
   const [hasLoadedStorage, setHasLoadedStorage] = useState(false);
-  const [playing, setPlaying] = useState<number | null>(null);
+  const [playing, setPlaying] = useState<string | number | null>(null);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState('');
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -150,7 +160,6 @@ function App() {
   const router = useRouter();
 
   useEffect(() => {
-    setUploads(readUploads());
     if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
       fetch('/api/admin/session', { cache: 'no-store' }).then(async (response) => {
         if (!response.ok) throw new Error('Your admin session could not be verified. Please sign in again.');
@@ -193,6 +202,28 @@ function App() {
       }).finally(() => setHasLoadedStorage(true));
     }
   }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+
+    fetchApprovedPublicSubmissions().then(setApprovedTracks).catch(() => {
+      setApprovedTracks([]);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !user) return;
+    if (user.role === 'creator' || user.role === 'admin') {
+      fetchSubmissions(user.role === 'admin').then(setUploads).catch((error: unknown) => {
+        setPlaybackError(error instanceof Error ? error.message : 'Could not load submissions.');
+      });
+      if (user.role === 'admin') {
+        fetchReviewHistory().then(setReviewHistory).catch((error: unknown) => {
+          setPlaybackError(error instanceof Error ? error.message : 'Could not load review history.');
+        });
+      }
+    }
+  }, [user]);
 
   useEffect(() => {
     if (pathname.startsWith('/admin') || !supabase) return;
@@ -250,10 +281,6 @@ function App() {
     return () => audio.pause();
   }, [playbackUrl]);
 
-  useEffect(() => () => {
-    if (playbackUrl) URL.revokeObjectURL(playbackUrl);
-  }, [playbackUrl]);
-
   function login(nextUser: User, provider: AuthProvider = 'demo') {
     if (nextUser.role !== 'creator') return;
     localStorage.setItem('loop-user', JSON.stringify(nextUser));
@@ -292,12 +319,14 @@ function App() {
     setUser(null);
     router.push('/');
   }
-  function addUpload(track: Track) {
-    const next = [track, ...uploads];
-    setUploads(next);
-    localStorage.setItem('loop-uploads', JSON.stringify(next));
+  async function refreshSubmissions() {
+    if (!user) return;
+    setUploads(await fetchSubmissions(user.role === 'admin'));
+    if (user.role === 'admin') {
+      setReviewHistory(await fetchReviewHistory());
+    }
   }
-  async function togglePlay(id: number) {
+  async function togglePlay(id: string | number) {
     setPlaybackError('');
     if (playing === id) {
       audioRef.current?.pause();
@@ -305,13 +334,30 @@ function App() {
       return;
     }
     audioRef.current?.pause();
-    const track = uploads.find((item) => item.id === id);
-    if (track?.audioAvailable) {
+    const track = [...uploads, ...approvedTracks].find((item) => item.id === id);
+    if (track?.publicApproved) {
       try {
-        const file = await loadAudioFile(id);
-        if (!file) throw new Error('The saved audio file is missing. Please upload the sound again.');
+        const response = await fetch(`/api/music/signed-url?id=${encodeURIComponent(String(track.id))}`, {
+          cache: 'no-store',
+        });
+        const result = await response.json() as { audioUrl?: string; error?: string };
+        if (!response.ok || !result.audioUrl) {
+          throw new Error(result.error ?? 'The secure audio link could not be created.');
+        }
         setPlaying(id);
-        setPlaybackUrl(URL.createObjectURL(file));
+        setPlaybackUrl(result.audioUrl);
+      } catch (error) {
+        setPlaybackError(error instanceof Error ? error.message : 'Could not load this audio file.');
+        setPlaying(null);
+      }
+      return;
+    }
+    if (track?.audioAvailable && track.audioPath) {
+      try {
+        const signedUrl = await createSignedUrl(track.audioPath);
+        if (!signedUrl) throw new Error('The secure audio link could not be created.');
+        setPlaying(id);
+        setPlaybackUrl(signedUrl);
       } catch (error) {
         setPlaybackError(error instanceof Error ? error.message : 'Could not load this audio file.');
         setPlaying(null);
@@ -324,21 +370,41 @@ function App() {
 
   return (
     <div className="app-shell">
-      <audio ref={audioRef} src={playbackUrl ?? undefined} hidden onEnded={() => setPlaying(null)} />
+      <audio
+        ref={audioRef}
+        src={playbackUrl ?? undefined}
+        hidden
+        onEnded={() => setPlaying(null)}
+        onError={() => {
+          if (!playbackUrl) return;
+          setPlaybackUrl(null);
+          setPlaying(null);
+          setPlaybackError('The secure audio link expired or could not be played. Press play again to request a fresh link.');
+        }}
+      />
       {playbackError && <div className="playback-error" role="status">{playbackError}<button onClick={() => setPlaybackError('')} aria-label="Dismiss message"><X size={14} /></button></div>}
       {pathname === '/' && !user && <EntryPage />}
       {(pathname === '/login' || pathname === '/signup') && <><LoginHeader /><AuthPage key={pathname} mode={pathname === '/signup' ? 'signup' : 'login'} onSubmit={login} /></>}
-      {pathname === '/discover' && <DiscoverPage tracks={[...uploads, ...sampleTracks]} playing={playing} togglePlay={togglePlay} />}
+      {pathname === '/discover' && <DiscoverPage tracks={[...approvedTracks, ...sampleTracks]} playing={playing} togglePlay={togglePlay} />}
       {pathname === '/admin/login' && <><LoginHeader /><AdminLoginPage onSuccess={adminLogin} /></>}
       {pathname.startsWith('/admin') && pathname !== '/admin/login' && user?.role === 'admin' && <ConsoleLayout user={user} role="admin" onLogout={logout} onSwitchRole={() => login({ ...user, role: 'creator' })} uploadsCount={uploads.length} pathname={pathname}>
-        {pathname === '/admin' && <AdminPage tracks={uploads} />}
+        {pathname === '/admin' && <AdminPage tracks={uploads} reviewHistory={reviewHistory} onPlay={(track) => {
+          void togglePlay(track.id);
+        }} onViewCover={async (track) => {
+          if (!track.coverArtPath) throw new Error('Cover art is unavailable.');
+          const signedUrl = await createSignedUrl(track.coverArtPath);
+          window.open(signedUrl, '_blank', 'noopener,noreferrer');
+        }} onReview={async (id, status, rejectionReason, adminNotes) => {
+          await reviewSubmission(id, status, rejectionReason, adminNotes);
+          await refreshSubmissions();
+        }} />}
         {pathname !== '/admin' && <AdminSectionPage section={pathname.split('/')[2] ?? 'overview'} />}
       </ConsoleLayout>}
       {pathname.startsWith('/admin') && pathname !== '/admin/login' && user?.role !== 'admin' && <AdminAccessPage />}
       {user?.role === 'creator' && pathname.startsWith('/creator') && <ConsoleLayout user={user} role="creator" onLogout={logout} onSwitchRole={() => router.push('/admin/login')} uploadsCount={uploads.length} pathname={pathname}>
-        {pathname === '/creator' && <CreatorPage user={user} uploads={uploads} onUpload={addUpload} playing={playing} togglePlay={togglePlay} />}
+        {pathname === '/creator' && <CreatorPage user={user} uploads={uploads} onUpload={refreshSubmissions} playing={playing} togglePlay={togglePlay} />}
         {pathname === '/creator/releases' && <ArtistContentPage title="Releases" eyebrow="YOUR CATALOG" description="Every release, all in one place." uploads={uploads} />}
-        {pathname === '/creator/upload' && <CreatorPage key={pathname} user={user} uploads={uploads} onUpload={addUpload} playing={playing} togglePlay={togglePlay} />}
+        {pathname === '/creator/upload' && <CreatorPage key={pathname} user={user} uploads={uploads} onUpload={refreshSubmissions} playing={playing} togglePlay={togglePlay} />}
         {pathname === '/creator/royalties' && <ArtistInfoPage page="royalties" />}
         {pathname === '/creator/payments' && <ArtistInfoPage page="payments" />}
         {pathname === '/creator/pricing' && <PricingPage />}
@@ -376,13 +442,49 @@ function EntryPage() {
   </section></main>;
 }
 
-function TrackCard({ track, index, playing, togglePlay }: { track: Track; index: number; playing: number | null; togglePlay: (id: number) => void }) {
+function TrackCard({ track, index, playing, togglePlay }: { track: Track; index: number; playing: string | number | null; togglePlay: (id: string | number) => void }) {
   const [liked, setLiked] = useState(false);
+  const [coverUrl, setCoverUrl] = useState('');
+  const coverRefreshAttempted = useRef(false);
+
+  async function loadCoverArt() {
+    if (!track.publicApproved) return;
+    try {
+      const response = await fetch(`/api/music/signed-url?id=${encodeURIComponent(String(track.id))}`, {
+        cache: 'no-store',
+      });
+      const result = await response.json() as { coverArtUrl?: string };
+      if (response.ok && result.coverArtUrl) setCoverUrl(result.coverArtUrl);
+    } catch {
+      setCoverUrl('');
+    }
+  }
+
+  useEffect(() => {
+    void loadCoverArt();
+  }, [track.id, track.publicApproved]);
 
   return <article className="track-card" style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}>
     <div className={`track-art art-${track.color}`}>
       <span className="track-tag">{track.tag}</span>
-      <div className="cover-wave" aria-hidden="true">{track.bars.map((bar, barIndex) => <span key={barIndex} style={{ height: `${bar}px` }} />)}</div>
+      {coverUrl ? (
+        <img
+          className="public-cover-art"
+          src={coverUrl}
+          alt={`${track.title} cover art`}
+          onError={() => {
+            if (coverRefreshAttempted.current) {
+              setCoverUrl('');
+              return;
+            }
+            coverRefreshAttempted.current = true;
+            setCoverUrl('');
+            void loadCoverArt();
+          }}
+        />
+      ) : (
+        <div className="cover-wave" aria-hidden="true">{track.bars.map((bar, barIndex) => <span key={barIndex} style={{ height: `${bar}px` }} />)}</div>
+      )}
       <button className={`play-button${playing === track.id ? ' is-playing' : ''}`} onClick={() => togglePlay(track.id)} aria-label={playing === track.id ? `Pause ${track.title}` : `Play ${track.title}`}>
         {playing === track.id ? <span>Ⅱ</span> : <Play size={16} fill="currentColor" />}
       </button>
@@ -397,7 +499,7 @@ function TrackCard({ track, index, playing, togglePlay }: { track: Track; index:
   </article>;
 }
 
-function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playing: number | null; togglePlay: (id: number) => void }) {
+function DiscoverPage({ tracks, playing, togglePlay }: { tracks: Track[]; playing: string | number | null; togglePlay: (id: string | number) => void }) {
   const [query, setQuery] = useState('');
   const [genre, setGenre] = useState('All sounds');
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -656,7 +758,7 @@ function ChatWidget({ onClose, embedded = false }: { onClose?: () => void; embed
 
 function ArtistContentPage({ title, eyebrow, description, uploads }: { title: string; eyebrow: string; description: string; uploads: Track[] }) {
   return <main className="portal-page"><div className="portal-heading"><div><span className="portal-eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div><Link className="button button-dark" href="/creator/upload"><Plus size={16} /> Upload release</Link></div>
-    {uploads.length ? <div className="portal-card release-table">{uploads.map((track) => <div className="release-row" key={track.id}><span className={`mini-art art-${track.color}`}><Music2 size={18} /></span><span><b>{track.title}</b><small>{track.category} · {track.bpm} BPM</small></span><span className="release-status"><i /> LIVE</span><span>{track.creator}</span></div>)}</div> : <div className="portal-card portal-empty"><Disc3 size={28} /><h2>No releases yet</h2><p>Your releases will show here once you upload your first song.</p><Link className="button button-dark" href="/creator/upload"><Upload size={15} /> Upload your first release</Link></div>}
+    {uploads.length ? <div className="portal-card release-table">{uploads.map((track) => <div className="release-row" key={track.id}><span className={`mini-art art-${track.color}`}><Music2 size={18} /></span><span><b>{track.title}</b><small>{track.category} · {track.featuredArtists || 'No featured artists'}</small></span><span className="release-status"><i /> {track.status?.toUpperCase()}</span><span>{track.creator}</span></div>)}</div> : <div className="portal-card portal-empty"><Disc3 size={28} /><h2>No releases yet</h2><p>Your submissions will show here once you upload your first song.</p><Link className="button button-dark" href="/creator/upload"><Upload size={15} /> Upload your first release</Link></div>}
   </main>;
 }
 
@@ -753,7 +855,7 @@ function AuthPage({ mode, onSubmit }: { mode: 'login' | 'signup'; onSubmit: (use
   </main>;
 }
 
-function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: User; uploads: Track[]; onUpload: (track: Track) => void; playing: number | null; togglePlay: (id: number) => void }) {
+function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: User; uploads: Track[]; onUpload: () => Promise<void>; playing: string | number | null; togglePlay: (id: string | number) => void }) {
   const pathname = usePathname();
   const [showUpload, setShowUpload] = useState(pathname === '/creator/upload');
   const [title, setTitle] = useState('');
@@ -761,10 +863,12 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
   const [category, setCategory] = useState('Ambient');
   const [featuredArtists, setFeaturedArtists] = useState('');
   const [releaseDate, setReleaseDate] = useState('');
+  const [description, setDescription] = useState('');
   const [notice, setNotice] = useState('');
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [coverArtFile, setCoverArtFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   function chooseAudio(file: File | undefined) {
     setUploadError('');
     if (!file) { setAudioFile(null); return; }
@@ -788,28 +892,63 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
       setUploadError('Choose a JPG or PNG image for the song cover art.');
       return;
     }
+    if (file.size > 10 * 1024 * 1024) {
+      setCoverArtFile(null);
+      setUploadError('Cover art must be smaller than 10 MB.');
+      return;
+    }
     setCoverArtFile(file);
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setUploadError('');
+    setNotice('');
     if (!title.trim() || !artistName.trim()) {
       setUploadError('Enter a song title and artist name before publishing.');
+      return;
+    }
+    if (!description.trim()) {
+      setUploadError('Enter a description before submitting.');
       return;
     }
     if (!audioFile || !coverArtFile) {
       setUploadError('Choose both cover art and an audio file before publishing.');
       return;
     }
-    const id = Date.now();
-    const track: Track = { id, title: title.trim(), creator: artistName.trim(), category, bpm: 90, key: '', price: '$10', color: ['sage', 'peach', 'blue', 'lavender'][uploads.length % 4], tag: 'JUST ADDED', bars: Array.from({ length: 24 }, (_, i) => 18 + ((i * 19 + title.length * 7) % 30)), audioAvailable: true, featuredArtists: featuredArtists.trim(), releaseDate, coverArtAvailable: true };
-    try {
-      await saveSongFiles(id, audioFile, coverArtFile);
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'Could not save your song files.');
+    if (!supabase) {
+      setUploadError(SUPABASE_CONFIGURATION_MESSAGE);
       return;
     }
-    onUpload(track); setTitle(''); setArtistName(user.name); setFeaturedArtists(''); setReleaseDate(''); setAudioFile(null); setCoverArtFile(null); setShowUpload(false); setUploadError(''); setNotice('Your song, cover art, and audio file were saved in this browser.'); window.setTimeout(() => setNotice(''), 3500);
+    setSubmitting(true);
+    try {
+      await uploadSubmission({
+        title: title.trim(),
+        artistName: artistName.trim(),
+        genre: category,
+        featuredArtists: featuredArtists.trim(),
+        releaseDate: releaseDate || null,
+        description: description.trim(),
+        audioFile,
+        coverArtFile,
+      });
+      await onUpload();
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Could not submit your song. No partial upload was kept.');
+      setSubmitting(false);
+      return;
+    }
+    setTitle('');
+    setArtistName(user.name);
+    setFeaturedArtists('');
+    setReleaseDate('');
+    setDescription('');
+    setAudioFile(null);
+    setCoverArtFile(null);
+    setShowUpload(false);
+    setUploadError('');
+    setSubmitting(false);
+    setNotice('Your song was submitted for review. It will not appear publicly until it is approved.');
+    window.setTimeout(() => setNotice(''), 5000);
   }
   return <main className="dashboard-page section-wrap"><div className="dashboard-topline"><span>LOOP STUDIO <span className="topline-slash">/</span> YOUR SPACE</span><span className="dashboard-date">GOOD THINGS TAKE SHAPE HERE <Sparkles size={14} /></span></div>
     <div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> CREATOR DASHBOARD</div><h1>Hey, {user.name.split(' ')[0]}<span className="serif-word">.</span></h1><p>Your sounds are finding their people.</p></div><button className="button button-dark" onClick={() => setShowUpload(!showUpload)}><Plus size={17} /> Add a sound</button></div>
@@ -824,27 +963,113 @@ function CreatorPage({ user, uploads, onUpload, playing, togglePlay }: { user: U
         <label className="field-label">Featured Artist(s) (Optional)<input value={featuredArtists} onChange={(event) => setFeaturedArtists(event.target.value)} placeholder="Separate names with commas" /></label>
         <label className="field-label">Genre (Required)<select required value={category} onChange={(event) => setCategory(event.target.value)}>{uploadGenres.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="field-label">Release Date (Optional)<input type="date" value={releaseDate} onChange={(event) => setReleaseDate(event.target.value)} /></label>
+        <label className="field-label">Description (Required)<textarea required value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Tell listeners about this song" /></label>
       </div>
-      <label className="upload-drop"><Upload size={20} /><span><b>{coverArtFile ? coverArtFile.name : 'Song Cover Art (Required)'}</b><small>{coverArtFile ? 'Image ready to publish' : 'JPG or PNG'}</small></span><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required onChange={(event) => chooseCoverArt(event.target.files?.[0])} /></label>
+      <label className="upload-drop"><Upload size={20} /><span><b>{coverArtFile ? coverArtFile.name : 'Song Cover Art (Required)'}</b><small>{coverArtFile ? 'Image ready to publish' : 'JPG or PNG · up to 10 MB'}</small></span><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required onChange={(event) => chooseCoverArt(event.target.files?.[0])} /></label>
       <label className="upload-drop"><Upload size={20} /><span><b>{audioFile ? audioFile.name : 'Audio File (Required)'}</b><small>{audioFile ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB · ready to publish` : 'WAV, MP3, or FLAC · up to 100 MB'}</small></span><input type="file" accept="audio/mpeg,audio/wav,audio/flac,.mp3,.wav,.flac" required onChange={(event) => chooseAudio(event.target.files?.[0])} /></label>
       {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
-      <p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit">Publish release <ArrowRight size={16} /></button>
+      <p className="upload-fee-note">₹250 per song · charged at upload</p><button className="button button-dark" type="submit" disabled={submitting}>{submitting ? 'Uploading and submitting…' : 'Submit for review'} <ArrowRight size={16} /></button>
     </form>}
-    <div className="dashboard-content"><div className="dashboard-list-header"><div><span className="form-kicker">YOUR CATALOG</span><h2>Sounds in the wild</h2></div><button className="filter-button"><SlidersHorizontal size={14} /> All sounds <ChevronDown size={14} /></button></div>{uploads.length ? <div className="creator-track-list">{uploads.map((track) => <div className="creator-track-row" key={track.id}><div className={`mini-art art-${track.color}`}><Music2 size={19} /></div><button className="row-play" onClick={() => togglePlay(track.id)} aria-label="Play sound">{playing === track.id ? 'Ⅱ' : <Play size={13} fill="currentColor" />}</button><div className="row-track-copy"><strong>{track.title}</strong><span>{track.category} · {track.bpm} BPM</span></div><span className="status-pill"><i /> LIVE</span><span className="row-plays">0 PLAYS</span><button className="more-button" aria-label="More options">···</button></div>)}</div> : <div className="creator-empty"><div className="empty-disc"><AudioLines size={24} /></div><div><h3>The first one is the best one.</h3><p>Your catalog’s looking a little quiet. Let’s change that.</p></div><button className="button button-outline" onClick={() => setShowUpload(true)}>Add your first sound <ArrowRight size={15} /></button></div>}</div>
+    <div className="dashboard-content"><div className="dashboard-list-header"><div><span className="form-kicker">YOUR CATALOG</span><h2>Submission status</h2></div><button className="filter-button"><SlidersHorizontal size={14} /> All submissions <ChevronDown size={14} /></button></div>{uploads.length ? <div className="creator-track-list">{uploads.map((track) => <div className="creator-track-row" key={track.id}><div className={`mini-art art-${track.color}`}><Music2 size={19} /></div>    <button className="row-play" onClick={() => togglePlay(track.id)} aria-label="Play sound">{playing === track.id ? 'Ⅱ' : <Play size={13} fill="currentColor" />}</button><div className="row-track-copy"><strong>{track.title}</strong><span>{track.category} · {track.featuredArtists || 'No featured artists'}</span>{track.status === 'processing' && <span>Currently being reviewed.</span>}{track.status === 'rejected' && track.rejectionReason && <span>Rejected: {track.rejectionReason}</span>}</div><span className={`status-pill ${track.status === 'approved' ? 'approved' : ''}`}><i /> {track.status?.toUpperCase()}</span><span className="row-plays">PRIVATE</span><button className="more-button" aria-label="More options">···</button></div>)}</div> : <div className="creator-empty"><div className="empty-disc"><AudioLines size={24} /></div><div><h3>The first one is the best one.</h3><p>Your catalog’s looking a little quiet. Let’s change that.</p></div><button className="button button-outline" onClick={() => setShowUpload(true)}>Submit your first sound <ArrowRight size={15} /></button></div>}</div>
     <div className="creator-tip"><Sparkles size={17} /><div><b>A little studio note</b><span>Good descriptions help your sounds find their people. Tell them what inspired you.</span></div><ArrowRight size={16} /></div>
   </main>;
 }
 function StatCard({ label, value, trend, icon }: { label: string; value: string; trend: string; icon: React.ReactNode }) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{trend}</small></div>; }
 
-export function AdminPage({ tracks }: { tracks: Track[] }) {
+export function AdminPage({ tracks, reviewHistory, onReview, onPlay, onViewCover }: {
+  tracks: Track[];
+  reviewHistory: ReviewHistoryRow[];
+  onReview: (
+    id: string,
+    status: Extract<SubmissionStatus, 'processing' | 'approved' | 'rejected'>,
+    rejectionReason?: string,
+    adminNotes?: string,
+  ) => Promise<void>;
+  onPlay: (track: Track) => void;
+  onViewCover: (track: Track) => Promise<void>;
+}) {
   const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'people'>('overview');
-  const [status, setStatus] = useState<Record<number, string>>({});
-  const pendingCount = tracks.filter((item) => status[item.id] !== 'approved').length;
+  const [reviewError, setReviewError] = useState('');
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | SubmissionStatus>('all');
+  const [showHistory, setShowHistory] = useState(false);
+  const pendingCount = tracks.filter((item) => item.status === 'pending').length;
+  const processingCount = tracks.filter((item) => item.status === 'processing').length;
+  const approvedCount = tracks.filter((item) => item.status === 'approved').length;
+
+  async function process(track: Track) {
+    if (typeof track.id !== 'string') return;
+    setReviewError('');
+    setReviewingId(track.id);
+    try {
+      await onReview(track.id, 'processing');
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Could not move this submission to processing.');
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  async function approve(track: Track) {
+    if (typeof track.id !== 'string') return;
+    const adminNotes = window.prompt('Optional review notes for this submission.') ?? '';
+    setReviewError('');
+    setReviewingId(track.id);
+    try {
+      await onReview(track.id, 'approved', undefined, adminNotes.trim() || undefined);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Could not approve this submission.');
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  async function reject(track: Track) {
+    if (typeof track.id !== 'string') return;
+    if (rejectionPromptInFlight) {
+      console.trace('Reject prompt blocked by duplicate guard');
+      return;
+    }
+    rejectionPromptInFlight = true;
+
+    console.trace('Reject prompt opening');
+    const rejectionReason = window.prompt('Enter the reason for rejecting this submission.');
+    if (rejectionReason === null) {
+      rejectionPromptInFlight = false;
+      return;
+    }
+    if (!rejectionReason.trim()) {
+      setReviewError('A rejection reason is required.');
+      rejectionPromptInFlight = false;
+      return;
+    }
+    const adminNotes = window.prompt('Optional review notes for this submission.') ?? '';
+
+    setReviewError('');
+    setReviewingId(track.id);
+    try {
+      await onReview(track.id, 'rejected', rejectionReason.trim(), adminNotes.trim() || undefined);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Could not reject this submission.');
+    } finally {
+      rejectionPromptInFlight = false;
+      setReviewingId(null);
+    }
+  }
+
   return <main className="dashboard-page admin-page section-wrap"><div className="dashboard-topline"><span>LOOP HQ <span className="topline-slash">/</span> ADMIN</span><span className="dashboard-date">A LITTLE HOUSEKEEPING <ShieldCheck size={14} /></span></div>
     <div className="dashboard-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> THE BACKSTAGE PASS</div><h1>Good morning<span className="serif-word">.</span></h1><p>Here’s what’s happening across Loop today.</p></div><span className="admin-live"><i /> ALL SYSTEMS SOUND</span></div>
-    <div className="stats-grid"><StatCard label="COMMUNITY" value="8,429" trend="↑ 12.8% this month" icon={<Users />} /><StatCard label="SOUNDS LIVE" value={String(tracks.length + 142)} trend="Across every genre" icon={<AudioLines />} /><StatCard label="TO REVIEW" value={String(pendingCount).padStart(2, '0')} trend="Sounds awaiting a look" icon={<CircleHelp />} /><StatCard label="THIS MONTH" value="$12.8k" trend="Creator earnings paid" icon={<BarChart3 />} /></div>
+    <div className="stats-grid"><StatCard label="PENDING" value={String(pendingCount).padStart(2, '0')} trend="Waiting for review" icon={<CircleHelp />} /><StatCard label="PROCESSING" value={String(processingCount).padStart(2, '0')} trend="Currently under review" icon={<SlidersHorizontal />} /><StatCard label="APPROVED" value={String(approvedCount).padStart(2, '0')} trend="Public catalog" icon={<AudioLines />} /><StatCard label="SUBMISSIONS" value={String(tracks.length).padStart(2, '0')} trend="All artist submissions" icon={<BarChart3 />} /></div>
+    {reviewError && <div className="form-error" role="alert">{reviewError}</div>}
+    {coverError && <div className="form-error" role="alert">{coverError}</div>}
     <div className="admin-console"><div className="admin-console-head"><div><span className="form-kicker">THE CONTROL ROOM</span><h2>Keep the good going.</h2></div><div className="admin-tabs">{(['overview', 'content', 'people'] as const).map((tab) => <button className={activeTab === tab ? 'admin-tab-active' : ''} onClick={() => setActiveTab(tab)} key={tab}>{tab}</button>)}</div></div>
-      {activeTab === 'people' ? <div className="people-panel"><div className="people-illustration"><Users size={24} /></div><div><h3>Good people make Loop.</h3><p>Community management tools are in demo mode. Member data will show here when an account service is connected.</p></div><span className="status-pill"><i /> COMMUNITY HEALTHY</span></div> : <div className="moderation-table"><div className="table-row table-header"><span>{activeTab === 'content' ? 'ALL SOUNDS' : 'RECENT ACTIVITY'}</span><span>CREATOR</span><span>GENRE</span><span>STATUS</span><span>ACTION</span></div>{tracks.slice(0, 5).map((track) => <div className="table-row" key={track.id}><div className="table-track"><span className={`table-thumb art-${track.color}`}><Music2 size={14} /></span><span><b>{track.title}</b><small>{track.bpm} BPM · {track.key}</small></span></div><span className="table-creator">{track.creator}</span><span className="table-genre">{track.category}</span><span><span className={`status-pill ${status[track.id] === 'approved' ? 'approved' : ''}`}><i /> {status[track.id] === 'approved' ? 'APPROVED' : 'IN REVIEW'}</span></span><span><button className="review-button" onClick={() => setStatus((current) => ({ ...current, [track.id]: current[track.id] === 'approved' ? 'review' : 'approved' }))}>{status[track.id] === 'approved' ? 'Undo' : 'Review'} <ArrowRight size={13} /></button></span></div>)}</div>}
+      {activeTab === 'people' ? <div className="people-panel"><div className="people-illustration"><Users size={24} /></div><div><h3>Good people make Loop.</h3><p>Community management tools are in demo mode. Member data will show here when an account service is connected.</p></div><span className="status-pill"><i /> COMMUNITY HEALTHY</span></div> : <><label className="field-label">Filter status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | SubmissionStatus)}><option value="all">All submissions</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label><button className="review-button" onClick={() => setShowHistory((current) => !current)}>{showHistory ? 'Hide' : 'View'} review history</button>{showHistory && <div className="portal-card">{reviewHistory.map((entry) => <div key={entry.id}><b>{entry.from_status} → {entry.to_status}</b><small>{entry.rejection_reason || entry.admin_notes || 'No notes'} · {entry.created_at}</small></div>)}</div>}<div className="moderation-table"><div className="table-row table-header"><span>{activeTab === 'content' ? 'ALL SOUNDS' : 'RECENT ACTIVITY'}</span><span>CREATOR</span><span>GENRE</span><span>STATUS</span><span>ACTION</span></div>{tracks.filter((track) => statusFilter === 'all' || track.status === statusFilter).map((track) => <div className="table-row" key={track.id}><div className="table-track"><span className={`table-thumb art-${track.color}`}><Music2 size={14} /></span><span><b>{track.title}</b><small>{track.releaseDate || 'No release date'} · {track.featuredArtists || 'No featured artists'}</small><small>{track.description || 'No description'}</small>{track.rejectionReason && <small>Reason: {track.rejectionReason}</small>}</span></div><span className="table-creator">{track.creator}</span><span className="table-genre">{track.category}</span><span><span className={`status-pill ${track.status === 'approved' ? 'approved' : ''}`}><i /> {track.status?.toUpperCase()}</span></span><span><button className="review-button" onClick={() => onPlay(track)}>Play</button><button className="review-button" onClick={() => {
+        setCoverError('');
+        void onViewCover(track).catch((error: unknown) => {
+          setCoverError(error instanceof Error ? error.message : 'Could not open cover art.');
+        });
+      }}>Cover</button>{track.status === 'pending' ? <button className="review-button" disabled={reviewingId === track.id} onClick={() => void process(track)}>Start Processing</button> : null}{track.status === 'processing' ? <div><button className="review-button" disabled={reviewingId === track.id} onClick={() => void approve(track)}>Approve <ArrowRight size={13} /></button><button className="review-button" disabled={reviewingId === track.id} onClick={() => void reject(track)}>Reject</button></div> : null}{track.status === 'approved' || track.status === 'rejected' ? <span>Reviewed</span> : null}</span></div>)}</div></>}
     </div><div className="admin-note"><BadgeCheck size={17} /><span>You're keeping the independent spirit alive. That's a pretty good day's work.</span><span>LOOP HQ · EST. 2025</span></div>
   </main>;
 }
